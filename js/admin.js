@@ -8,7 +8,7 @@ const tierName=id=>(A.tiers.find(t=>t.id===id)||{name:id}).name;
 const drvName=id=>(A.drivers.find(d=>d.id===id)||{}).name||'';
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let ROLE='owner',ROLE_NAME='';
-const ROLE_TABS={owner:null,inventory:['inventory','drops'],marketing:['drops','deals','events','customers','reports','analytics']};
+const ROLE_TABS={owner:null,inventory:['inventory','drops'],marketing:['drops','deals','rewards','events','customers','reports','analytics']};
 const ROLE_LABEL={owner:'Owner',driver:'Driver',marketing:'Marketing',inventory:'Inventory'};
 let custQuiet=false,tab='orders',ordFilter='active',custQ='',invQ='',flashIds=new Set(),user=null,channel=null;
 const V=()=>$('#view');
@@ -155,10 +155,15 @@ async function render(){
   if(!user)return;
   const today=A.orders.filter(o=>isToday(o.created_at)&&o.status!=='cancelled');
   const sales=today.filter(o=>o.status==='delivered').reduce((s,o)=>s+Number(o.collected??o.total),0);
+  const ydS=(()=>{const d=new Date();d.setDate(d.getDate()-1);return d.toDateString()})(),nowT=new Date(),tod=d=>d.getHours()*60+d.getMinutes();
+  const yAll=A.orders.filter(o=>o.status!=='cancelled'&&new Date(o.created_at).toDateString()===ydS),ySo=yAll.filter(o=>tod(new Date(o.created_at))<=tod(nowT));
+  const sumD=a=>a.filter(o=>o.status==='delivered').reduce((s,o)=>s+Number(o.collected??o.total),0),avg=a=>a.length?a.reduce((s,o)=>s+Number(o.total),0)/a.length:0;
+  const pct=(a,b)=>{if(!b)return a?'<span class="up">new</span>':'';const d=Math.round((a-b)/b*100);if(!d)return'<span>even</span>';return`<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'} ${Math.abs(d)}%</span>`};
+  const cmp=(full,so,cur,fmt)=>`<div class="cmp">Yesterday <b>${fmt(full)}</b>${so!==null?` · <span title="Yesterday by this time: ${fmt(so)}">${fmt(so)} by now</span> ${pct(cur,so)}`:` ${pct(cur,full)}`}</div>`;
   const street=A.orders.filter(o=>o.status==='out'&&isCash(o)).reduce((s,o)=>s+Number(o.total),0)+A.orders.filter(o=>o.status==='delivered'&&!o.cash_in&&isCash(o)).reduce((s,o)=>s+Number(o.collected??o.total),0);
   const nNew=A.orders.filter(o=>o.status==='new').length,pend=A.members.filter(m=>m.status==='pending').length,low=A.products.filter(p=>p.active&&p.cat!=='drop'&&p.stock<=3).length;
   const liveDrop=A.products.some(p=>p.cat==='drop'&&p.active&&p.stock>0&&p.drop_at&&new Date(p.drop_at)<=new Date())?'LIVE':0;
-  let tabs=[['orders','Orders',nNew],['customers','Customers'],['drivers','Drivers & cash'],['inventory','Inventory',low],['drops','Drops',liveDrop],['deals','Deals'],['members','Members',pend],['events','Events'],['reports','Reports'],['analytics','Analytics'],['settings','Settings']];
+  let tabs=[['orders','Orders',nNew],['customers','Customers'],['drivers','Drivers & cash'],['inventory','Inventory',low],['drops','Drops',liveDrop],['deals','Deals'],['rewards','Rewards'],['events','Events'],['reports','Reports'],['analytics','Analytics'],['settings','Settings']];
   if(ROLE_TABS[ROLE]){tabs=tabs.filter(t=>ROLE_TABS[ROLE].includes(t[0]));if(!ROLE_TABS[ROLE].includes(tab))tab=ROLE_TABS[ROLE][0]}
   const owner=ROLE==='owner';
   const ps=owner?await pushState():null;
@@ -170,14 +175,14 @@ async function render(){
    ${owner?alertCard(ps):''}
    ${owner&&tab==='orders'?ytdBar():''}
    <div class="kpis" ${owner?'':'hidden'}>
-    <div class="kpi"><div class="l">Today's sales (collected)</div><div class="v">${money(sales)}</div></div>
-    <div class="kpi"><div class="l">Orders today</div><div class="v">${today.length}</div></div>
-    <div class="kpi"><div class="l">Avg ticket</div><div class="v">${money(today.length?today.reduce((s,o)=>s+Number(o.total),0)/today.length:0)}</div></div>
+    <div class="kpi"><div class="l">Today's sales (collected)</div><div class="v">${money(sales)}</div>${cmp(sumD(yAll),sumD(ySo),sales,money)}</div>
+    <div class="kpi"><div class="l">Orders today</div><div class="v">${today.length}</div>${cmp(yAll.length,ySo.length,today.length,String)}</div>
+    <div class="kpi"><div class="l">Avg ticket</div><div class="v">${money(avg(today))}</div>${cmp(avg(yAll),null,avg(today),money)}</div>
     <div class="kpi cash"><div class="l">Cash on the street</div><div class="v">${money(street)}</div></div>
    </div>
    <div class="tabs" role="tablist">${tabs.map(([id,l,b])=>`<button role="tab" class="${tab===id?'on':''}" data-tab="${id}">${l}${b?`<span class="b">${b}</span>`:''}</button>`).join('')}</div>
    <div id="admbody"></div></div>`;
-  ({orders:aOrders,customers:aCustomers,drivers:aDrivers,inventory:aInventory,drops:aDrops,deals:aDeals,members:aMembers,events:aEvents,reports:aReports,analytics:aAnalytics,settings:aSettings}[tab])($('#admbody'));
+  ({orders:aOrders,customers:aCustomers,drivers:aDrivers,inventory:aInventory,drops:aDrops,deals:aDeals,rewards:aRewards,events:aEvents,reports:aReports,analytics:aAnalytics,settings:aSettings}[tab])($('#admbody'));
   if(!owner)document.querySelectorAll('#admbody [data-cnote],#admbody [data-idv]').forEach(e=>e.disabled=true);
   if(owner&&tab==='settings')loadTeam();
   if(focus&&$('#'+focus)){const el=$('#'+focus);el.focus();if(el.setSelectionRange&&typeof el.value==='string')try{el.setSelectionRange(el.value.length,el.value.length)}catch(e){}}
@@ -237,7 +242,7 @@ function aOrders(B){
   B.innerHTML=`<div style="display:grid;gap:12px"><div class="filters">${fs.map(([id,l])=>`<button class="${ordFilter===id?'on':''}" data-of="${id}">${l} <span class="num">${A.orders.filter(o=>match(o,id)).length}</span></button>`).join('')}</div>
   <div class="olist">${list.map(o=>{const c=A.customers.find(c=>c.id===o.customer_id);return`<article class="order s-${o.status} ${flashIds.has(o.id)?'flash':''}">
    <div><div class="row"><span class="id">${esc(o.code)}</span><span class="pill p-${o.status}">${SL[o.status]}</span></div><div class="meta">${new Date(o.created_at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})} · ${ago(o.created_at)}</div>
-    <div style="margin-top:6px;font-weight:600">${esc(o.cust_name)} ${o.tier?`<span class="pill p-muted">${esc(tierName(o.tier))}</span>`:''}${Number(o.free_win)?`<span class="pill p-new">420 WINNER −${money(o.free_win)}</span>`:''}${o.ref_code?`<span class="pill p-muted">Referred · ${esc(o.ref_code)}</span>`:''}${Number(o.credit_used)?`<span class="pill p-muted">Credit −${money(o.credit_used)}</span>`:''}</div><div class="meta"><a href="tel:${esc(o.cust_phone.replace(/\D/g,''))}">${esc(o.cust_phone)}</a></div>
+    <div style="margin-top:6px;font-weight:600">${esc(o.cust_name)} ${o.tier?`<span class="pill p-muted">${esc(tierName(o.tier))}</span>`:''}${Number(o.free_win)?`<span class="pill p-new">420 WINNER −${money(o.free_win)}</span>`:''}${o.ref_code?`<span class="pill p-muted">Referred · ${esc(o.ref_code)}</span>`:''}${Number(o.credit_used)?`<span class="pill p-muted">Credit −${money(o.credit_used)}</span>`:''}${Number(o.reward_disc)?`<span class="pill p-new">${esc(RWN[o.reward_id]||'Reward')} −${money(o.reward_disc)}</span>`:''}</div><div class="meta"><a href="tel:${esc(o.cust_phone.replace(/\D/g,''))}">${esc(o.cust_phone)}</a></div>
     ${c&&!c.id_verified?'<div class="meta" style="color:var(--warn)">ID not yet verified</div>':''}</div>
    <div><div class="meta">${esc(o.address)}, ${esc(o.city)} · <a href="https://maps.google.com/?q=${encodeURIComponent(o.address+', '+o.city+', MI')}" target="_blank" rel="noopener">Map</a></div><div class="paytag pay-${payOf(o)==='Cash'?'cash':payOf(o).startsWith('Cash App')?'cashapp':'card'}">Pays: ${esc(payOf(o))}</div>${noteOf(o)?`<div class="meta" style="color:var(--yellow)">Note: ${esc(noteOf(o))}</div>`:''}
     <div class="oitems">${o.items.map(itemRow).join('')}</div></div>
@@ -398,6 +403,32 @@ async function saveDrop(){
 
 /* ---------- members ---------- */
 const plusDays=(d,n)=>{const x=d?new Date(d+'T12:00'):new Date();const base=x<new Date()?new Date():x;base.setDate(base.getDate()+n);return base.toISOString().slice(0,10)};
+const RWN={welcome:'Welcome',birthday:'Birthday',sunday:'Sunday Boost',triple:'Triple Crown',hot:'Hot Streak',crown:'Crown Status'};
+const rwBlurb=r=>{const p=Number(r.pct),n=r.need,w=r.window??r.window_days;return({welcome:`${p}% off your first order as a rewards member`,birthday:`${p}% off one order during your birthday week`,sunday:`${p}% off one order every Sunday`,triple:`Place ${n} orders in ${w} days, get a free item (equal or lesser value)`,hot:`Place ${n} orders in ${w} days, get ${p}% off one order`,crown:`${n} orders in a month unlocks free delivery once a week, all next month`})[r.id]||r.blurb||''};
+let RWA=null,RWC=null;
+async function loadRw(){const [a,c]=await Promise.all([sb.rpc('rewards_admin'),sb.from('reward_config').select('*').order('sort')]);if(a.error)throw a.error;if(c.error)throw c.error;RWA=a.data;RWC=c.data}
+function aRewards(B){
+  if(!RWA){B.innerHTML='<div class="loading">Loading rewards…</div>';loadRw().then(()=>{if(tab==='rewards')aRewards($('#admbody'))}).catch(e=>{B.innerHTML=`<div class="warnbox">Couldn't load rewards. ${esc(errMsg(e))}</div>`});return}
+  const U=Object.fromEntries((RWA.uses||[]).map(u=>[u.reward_id,u])),M=RWA.members||[],cost30=(RWA.uses||[]).reduce((s,u)=>s+Number(u.amount30),0),used30=(RWA.uses||[]).reduce((s,u)=>s+Number(u.n30),0);
+  const wk=new Date();wk.setDate(wk.getDate()-7);const new7=M.filter(m=>new Date(m.joined_at)>wk).length;
+  const dob=d=>d?new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—';
+  const isOwn=ROLE==='owner';
+  B.innerHTML=`<div style="display:grid;gap:14px">
+   <div class="kpis"><div class="kpi"><div class="l">Rewards members</div><div class="v">${M.length}</div></div><div class="kpi"><div class="l">Joined last 7 days</div><div class="v">${new7}</div></div><div class="kpi"><div class="l">Rewards used · 30 days</div><div class="v">${used30}</div></div><div class="kpi cash"><div class="l">Reward cost · 30 days</div><div class="v">${money(cost30)}</div></div></div>
+   <div class="chart"><div class="eyebrow">Rewards program</div><p class="note" style="margin:4px 0 10px">Free sign-up replaces paid memberships. One reward per order, applied by the customer at checkout. Rewards don't combine with BOGO or referral codes. Changes save as you type.</p>
+    <div class="tblwrap"><table><thead><tr><th>On</th><th>Reward</th><th>How it unlocks</th><th class="r">% off</th><th class="r">Cap $</th><th class="r">Orders needed</th><th class="r">Window (days)</th><th class="r">Used</th><th class="r">Cost</th></tr></thead><tbody>
+    ${RWC.map(r=>`<tr style="${r.enabled?'':'opacity:.55'}"><td><input type="checkbox" data-rwc="${r.id}" data-k="enabled" ${r.enabled?'checked':''} ${isOwn?'':'disabled'} aria-label="On"></td><td><b>${esc(r.name)}</b></td><td class="note">${esc(rwBlurb(r))}</td>
+     <td class="r">${r.kind==='pct'?`<input class="n num" type="number" min="1" max="100" data-rwc="${r.id}" data-k="pct" value="${Number(r.pct)}" ${isOwn?'':'disabled'}>`:r.kind==='bogo'?'free item':'free delivery'}</td>
+     <td class="r"><input class="n num" type="number" min="1" max="500" data-rwc="${r.id}" data-k="cap" value="${Number(r.cap)}" ${isOwn?'':'disabled'}></td>
+     <td class="r">${['triple','hot','crown'].includes(r.id)?`<input class="n num" type="number" min="1" max="60" data-rwc="${r.id}" data-k="need" value="${r.need}" ${isOwn?'':'disabled'}>`:'—'}</td>
+     <td class="r">${['triple','hot','birthday'].includes(r.id)?`<input class="n num" type="number" min="0" max="90" data-rwc="${r.id}" data-k="window_days" value="${r.window_days}" ${isOwn?'':'disabled'}>`:r.id==='crown'?'month':'—'}</td>
+     <td class="r num">${U[r.id]?.n||0}</td><td class="r num">${money(U[r.id]?.amount||0)}</td></tr>`).join('')}
+    </tbody></table></div><p class="note">Birthday window = days before and after the birthday. Crown Status: hitting the order count in a calendar month unlocks free delivery once a week for the rest of that month and all of next month.</p></div>
+   <div class="cols"><div class="chart"><div class="eyebrow">Members (${M.length})</div>
+    ${M.length?`<div class="tblwrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th><th>Joined</th><th class="r">Orders</th><th class="r">Spent</th><th class="r">Rewards used</th></tr></thead><tbody>${M.slice(0,200).map(m=>`<tr><td><b>${esc(m.name)}</b></td><td class="mono">${esc(m.phone)}</td><td>${dob(m.birthdate)}</td><td>${new Date(m.joined_at).toLocaleDateString()}</td><td class="r num">${m.orders}</td><td class="r num">${money(m.spent)}</td><td class="r num">${m.used}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">No one has joined yet. Customers join free on the Rewards page or with one tap at checkout.</p>'}</div>
+    <div class="chart"><div class="eyebrow">Recent rewards used</div>${(RWA.recent||[]).length?`<div style="display:grid;gap:6px;margin-top:8px">${RWA.recent.map(u=>`<div class="row" style="justify-content:space-between;font-size:13px"><span><b>${esc(RWN[u.reward_id]||u.reward_id)}</b> · ${esc(u.name||u.phone)} <span class="note">${esc(u.code||'')} · ${new Date(u.created_at).toLocaleDateString()}</span></span><span class="num">−${money(u.amount)}</span></div>`).join('')}</div>`:'<p class="note">No rewards used yet.</p>'}</div></div>
+  </div>`;
+}
 function aMembers(B){
   const pend=A.members.filter(m=>m.status==='pending'),act=A.members.filter(m=>m.status==='active');
   const price=id=>Number((A.tiers.find(t=>t.id===id)||{}).price||0);
@@ -427,7 +458,7 @@ function aReports(B){
   B.innerHTML=`<div style="display:grid;gap:16px"><div class="kpis"><div class="kpi"><div class="l">7-day sales</div><div class="v">${money0(days.reduce((s,d)=>s+d.v,0))}</div></div><div class="kpi"><div class="l">7-day orders</div><div class="v">${days.reduce((s,d)=>s+d.n,0)}</div></div><div class="kpi"><div class="l">Best day</div><div class="v">${days.some(d=>d.v)?days.slice().sort((a,b)=>b.v-a.v)[0].lbl:'—'}</div></div><div class="kpi"><div class="l">Customers</div><div class="v">${A.customers.length}</div></div></div>
   <div class="cols"><div class="chart"><div class="eyebrow">Sales collected · last 7 days</div>${bars(days,'var(--yellow)')}</div><div class="chart"><div class="eyebrow">Today's orders by hour ($)</div>${bars(hrs,'var(--green)')}</div></div>
   <div class="cols"><div class="chart"><div class="eyebrow">Top products by revenue · 90 days</div><div style="display:grid;gap:6px;margin-top:10px">${topL.map(([n,v])=>`<div><div class="row" style="justify-content:space-between;font-size:13px"><span>${esc(n)}</span><span class="num">${money0(v)}</span></div><div style="height:6px;background:var(--panel2);border-radius:3px"><div style="height:6px;border-radius:3px;background:var(--yellow);width:${(v/topL[0][1]*100).toFixed(1)}%"></div></div></div>`).join('')||'<p class="note">Delivered orders will show here.</p>'}</div></div>
-   <div class="chart" style="display:grid;gap:10px;align-content:start"><div class="eyebrow">Export</div><p class="note" style="margin:0">Download orders as a spreadsheet file (opens in Excel or Google Sheets).</p><div class="row"><button class="btn sm" data-csv="today">Today's orders</button><button class="btn ghost sm" data-csv="90">Last 90 days</button></div></div></div></div>`;
+   <div class="chart" style="display:grid;gap:10px;align-content:start"><div class="eyebrow">Export</div><p class="note" style="margin:0">Download orders as a spreadsheet file (opens in Excel or Google Sheets).</p><div class="row" style="flex-wrap:wrap"><button class="btn sm" data-csv="today">Today</button><button class="btn ghost sm" data-csv="yesterday">Yesterday</button><button class="btn ghost sm" data-csv="21">Last 3 weeks</button><button class="btn ghost sm" data-csv="30">Last 30 days</button><button class="btn ghost sm" data-csv="60">Last 60 days</button><button class="btn ghost sm" data-csv="90">Last 90 days</button></div></div></div></div>`;
 }
 function bars(data,color,cur=true,W=520,H=200){
   const pl=48,pb=24,pt=12,max=Math.max(1,...data.map(d=>d.v));
@@ -452,9 +483,14 @@ async function downloadCustomers(which,btn){
 }
 function downloadCsv(which){
   const rows=[['order','placed','status','customer','phone','address','city','items','subtotal','discount','fee','total','collected','driver','cash_turned_in']];
-  A.orders.filter(o=>which==='today'?isToday(o.created_at):true).forEach(o=>rows.push([o.code,new Date(o.created_at).toLocaleString(),o.status,o.cust_name,o.cust_phone,o.address,o.city,o.items.map(i=>i.qty+'x '+i.name).join('; '),o.subtotal,o.discount,o.fee,o.total,o.collected??'',drvName(o.driver_id),o.cash_in?'yes':'no']));
+  const d0=new Date();d0.setHours(0,0,0,0);const ys=new Date(d0);ys.setDate(ys.getDate()-1);
+  const from=which==='today'?d0:which==='yesterday'?ys:(()=>{const d=new Date(d0);d.setDate(d.getDate()-(Number(which)-1));return d})(),to=which==='yesterday'?d0:null;
+  const list=A.orders.filter(o=>{const t=new Date(o.created_at);return t>=from&&(!to||t<to)}).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  if(!list.length)return toast('No orders in that range','Nothing to download.');
+  list.forEach(o=>rows.push([o.code,new Date(o.created_at).toLocaleString(),o.status,o.cust_name,o.cust_phone,o.address,o.city,o.items.map(i=>i.qty+'x '+i.name).join('; '),o.subtotal,o.discount,o.fee,o.total,o.collected??'',drvName(o.driver_id),o.cash_in?'yes':'no']));
   const csv=rows.map(r=>r.map(v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`cargo420-orders-${which}-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();a.remove();
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const lbl=which==='today'||which==='yesterday'?which:'last-'+which+'-days';a.download=`cargo420-orders-${lbl}-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();a.remove();
+  toast(`Downloaded ${list.length} order${list.length===1?'':'s'}`,'',true);
 }
 /* ---------- deals: homepage deal ads, price specials, customer push alerts ---------- */
 let DL=null,dlEdit=null,dlDel=null,pushStats=null,pushPend=false;
@@ -475,16 +511,16 @@ function aDeals(B){
     ${dlEdit==='new'?dealForm({title:'',subtitle:'',badge:'',cta:'Shop →',link:'#shop',style:'yellow',active:true}):''}
     ${DL.length?DL.map(card).join(''):'<p class="note">No deals yet. Add one and it appears on the homepage right away.</p>'}</section>
    <section class="chart" style="display:grid;gap:10px"><div class="eyebrow">Price specials</div>
-    <div class="dl-bogo"><div><b>Buy one, get one 50% off</b><span class="note">Lower-priced item 50% off, one pair per order. Drops and ${esc((P.bogo_exclude||[]).join(', ')||'no items')} excluded. Doesn't stack with member discounts or referral codes.</span></div>
+    <div class="dl-bogo"><div><b>Buy one, get one 50% off</b><span class="note">Lower-priced item 50% off, one pair per order. Drops and ${esc((P.bogo_exclude||[]).join(', ')||'no items')} excluded. Doesn't stack with Cargo Rewards or referral codes.</span></div>
      <label class="toggle"><input type="checkbox" id="bg-on" ${P.bogo_enabled?'checked':''}> ${P.bogo_enabled?'On':'Off'}</label></div>
     <div class="pform"><div class="three"><label>Starts<input id="bg-start" type="datetime-local" value="${toLocal(P.bogo_starts)}"></label><label>Ends<input id="bg-end" type="datetime-local" value="${toLocal(P.bogo_ends)}"></label><label>Half-off item gets (% off)<input id="bg-pct" type="number" min="5" max="100" value="${Number(P.bogo_pct||50)}"></label></div></div>
     <div class="row"><button class="btn sm" data-bgsave="1">Save special</button><span class="note">When it's on and the dates are current, it prices automatically at checkout and adds a yellow BOGO card to the homepage deals.</span></div></section>
    <section class="chart" style="display:grid;gap:12px"><div class="eyebrow">Push alerts to customers</div>
-    <div class="kpis"><div class="kpi"><div class="l">Phones with alerts on</div><div class="v">${ps.devices}</div></div><div class="kpi"><div class="l">Get deal alerts</div><div class="v">${ps.deals}</div></div><div class="kpi"><div class="l">Linked to a customer</div><div class="v">${ps.linked}</div></div><div class="kpi cash"><div class="l">Members reachable</div><div class="v">${ps.members}</div></div></div>
+    <div class="kpis"><div class="kpi"><div class="l">Phones with alerts on</div><div class="v">${ps.devices}</div></div><div class="kpi"><div class="l">Get deal alerts</div><div class="v">${ps.deals}</div></div><div class="kpi"><div class="l">Linked to a customer</div><div class="v">${ps.linked}</div></div><div class="kpi cash"><div class="l">Rewards members reachable</div><div class="v">${ps.members}</div></div></div>
     <p class="note" style="margin:0">Order updates (confirmed, on the way with ETA, delivered) go out automatically. Use this to announce drops and deals. Keep it to a few a week so people keep alerts on.</p>
     <div class="pform"><div class="two"><label>Title <small class="note">(max 60)</small><input id="pa-title" maxlength="60" placeholder="Drop #064 is live"></label><label>Opens<select id="pa-link">${DLINKS.map(([v,l])=>`<option value="/${v}">${l}</option>`).join('')}</select></label></div>
      <label>Message <small class="note">(max 160)</small><textarea id="pa-body" rows="2" maxlength="160" placeholder="25 bags only. Tap to cop yours before they're gone."></textarea></label>
-     <div class="row pa-aud"><label><input type="radio" name="pa-aud" value="all" checked> Everyone with alerts on (${ps.deals})</label><label><input type="radio" name="pa-aud" value="members"> Members only (${ps.members})</label></div>
+     <div class="row pa-aud"><label><input type="radio" name="pa-aud" value="all" checked> Everyone with alerts on (${ps.deals})</label><label><input type="radio" name="pa-aud" value="members"> Rewards members only (${ps.members})</label></div>
      <div class="row"><button class="btn" data-pasend="1">${pushPend?'Tap again to send now':'Send alert'}</button><span class="note" id="pa-res"></span></div></div></section>
   </div>`;
 }
@@ -525,7 +561,7 @@ document.addEventListener('click',async e=>{
 
 /* ---------- analytics: visits + site speed ---------- */
 let aDays=30;const AN={};
-const PAGE_LBL={home:'Home',shop:'Shop all',drop:'Drop page',specials:'Happy Hour',members:'Membership',events:'Events',areas:'Service area',checkout:'Checkout',done:'Order placed',liked:'Most liked',indica:'Indica',sativa:'Sativa',hybrid:'Hybrid',app:'Get the app'};
+const PAGE_LBL={home:'Home',shop:'Shop all',drop:'Drop page',specials:'Happy Hour',rewards:'Rewards',events:'Events',areas:'Service area',checkout:'Checkout',done:'Order placed',liked:'Most liked',indica:'Indica',sativa:'Sativa',hybrid:'Hybrid',app:'Get the app'};
 const pageLbl=p=>PAGE_LBL[p]||(typeof catName==='function'&&CATS.some(c=>c.id===p)?catName(p):p);
 const SPEED={lcp:[2500,4000,'Main content shows'],fcp:[1800,3000,'First paint'],ttfb:[800,1800,'Server response'],load:[3000,6000,'Fully loaded'],inp:[200,500,'Tap response'],cls:[.1,.25,'Layout stability']};
 const rate=(k,v)=>v==null?'na':v<=SPEED[k][0]?'good':v<=SPEED[k][1]?'ok':'poor';
@@ -689,7 +725,7 @@ setInterval(()=>{if(user&&tab==='orders'&&!document.activeElement?.matches('inpu
 let booting=false;
 async function boot(){if(booting)return;booting=true;try{await bootInner()}finally{booting=false}}
 async function bootInner(){
-  const h=location.hash.slice(1);if(['orders','customers','drivers','inventory','drops','members','events','reports','settings'].includes(h))tab=h;
+  const h=location.hash.slice(1);if(['orders','customers','drivers','inventory','drops','rewards','events','reports','settings'].includes(h))tab=h;
   const {data:{session}}=await sb.auth.getSession();
   if(!session){user=null;return vAuth('in')}
   user=session.user;
@@ -817,3 +853,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!oEdit)return;
   if(t.dataset.oef==='pay'){oEdit.pay=t.value;return}
   if(t.dataset.oef==='fee'){oEdit.fee=Math.max(0,Number(t.value)||0);render();return}});
 document.addEventListener('input',e=>{const t=e.target;if(!oEdit||!t.dataset.oef||t.dataset.oef==='pay')return;if(t.dataset.oef==='fee'){oEdit.fee=Math.max(0,Number(t.value)||0);return}oEdit[t.dataset.oef]=t.value});
+document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset.rwc||ROLE!=='owner')return;
+  const k=t.dataset.k,v=k==='enabled'?t.checked:Math.max(0,Number(t.value)||0);
+  const {error}=await sb.from('reward_config').update({[k]:v}).eq('id',t.dataset.rwc);
+  if(error)return toast('Not saved',errMsg(error));const r=RWC.find(x=>x.id===t.dataset.rwc);if(r)r[k]=v;toast('Reward updated','',true);aRewards($('#admbody'))});

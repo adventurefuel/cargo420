@@ -988,3 +988,32 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media (max-width:900px){.oe-cols{grid-template-columns:1fr}.oe-it{grid-template-columns:1fr auto auto;}.oe-it select{grid-column:1/-1;grid-row:2}.oe-add{flex-wrap:wrap}}
 
 .tag.new{background:var(--yellow);color:#000}
+
+.kpi .cmp{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.4}.kpi .cmp b{color:var(--text);font-family:var(--f-mono)}.kpi .cmp .up{color:var(--green);font-weight:700}.kpi .cmp .down{color:var(--bad);font-weight:700}
+
+/* ---------- Cargo Rewards ---------- */
+.rw-page{display:grid;gap:22px}
+.rw-page h2{font-size:28px}
+.rw-wallet,.rw-how{display:grid;gap:14px}
+.rw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.rw-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px;align-content:start}
+.rw-card.ready{border-color:var(--yellow);box-shadow:0 0 0 1px var(--yellow) inset;background:linear-gradient(160deg,rgba(255,204,0,.10),var(--panel) 60%)}
+.rw-card.used{opacity:.6}
+.rw-top{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
+.rw-top b{display:block;font-size:16px}.rw-top small{display:block;color:var(--muted);font-size:12.5px;line-height:1.35;margin-top:2px}
+.rw-ic{font-size:22px;line-height:1;width:36px;height:36px;display:grid;place-items:center;background:var(--panel2);border-radius:10px}
+.rw-val{background:var(--yellow);color:#000;font-weight:800;font-size:12px;padding:4px 8px;border-radius:999px;white-space:nowrap}
+.rw-bar{height:8px;background:var(--panel2);border-radius:999px;overflow:hidden}.rw-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--yellow));border-radius:999px}
+.rw-note{font-size:13px;color:var(--muted)}.rw-note b{color:var(--yellow)}
+.rw-cap{font-size:11px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.rw-bday{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px dashed var(--yellow);border-radius:var(--r);padding:10px 12px}
+.rw-bday input{width:auto}
+.rw-join .form{max-width:640px}
+.rw-box{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;gap:8px;font-size:14px}
+.rw-box.join{border-color:var(--yellow)}.rw-box.join span{color:var(--muted);font-size:13px}.rw-box.join .btn{justify-self:start}
+.rw-pick{display:grid;gap:8px}
+.rw-opt{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--text);cursor:pointer;display:grid;gap:2px}
+.rw-opt small{color:var(--muted);font-size:12px}
+.rw-opt.on{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}.rw-opt.on b::after{content:' ✓ applied';color:var(--green);font-size:12px}
+.rw-home{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--yellow);border-radius:var(--r);padding:12px 14px;text-decoration:none;color:var(--text);margin-top:12px;text-align:left}
+.rw-home b{display:block}.rw-home small{display:block;color:var(--muted);font-size:13px}.rw-home u{color:var(--yellow)}

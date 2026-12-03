@@ -24,7 +24,9 @@ async function loadAll(){
     sb.from('events').select('*').gte('starts_on',new Date(Date.now()-864e5).toISOString().slice(0,10)).order('starts_on'),
     sb.from('zip_codes').select('zip,city')]);
   const err=[p,z,s,t,e].find(x=>x.error);if(err)throw err.error;
-  D.products=p.data;D.zones=z.data;D.settings=s.data;D.tiers=t.data;D.events=e.data;
+  D.products=p.data;D.zones=z.data;D.settings=s.data;D.tiers=[];D.events=e.data;
+  D.rcfg=[];try{const rc=await sb.from('reward_config').select('*').eq('enabled',true).order('sort');D.rcfg=rc.data||[]}catch(e){}
+  RW.load().then(()=>{if(['home','rewards','checkout'].includes(route))render()}).catch(()=>{});
   D.zips={};(zz.data||[]).forEach(r=>D.zips[r.zip]=r.city);
   D.deals=[];try{const dl=await sb.from('deals').select('*').order('sort').order('created_at');const now=Date.now();D.deals=(dl.data||[]).filter(d=>d.active&&(!d.starts_at||new Date(d.starts_at).getTime()<=now)&&(!d.ends_at||new Date(d.ends_at).getTime()>now))}catch(e){}
   D.hhMin={};try{const hm=await sb.from('hh_city_min').select('city,min_order');(hm.data||[]).forEach(r=>D.hhMin[r.city]=Number(r.min_order))}catch(e){}
@@ -83,7 +85,8 @@ function go(){
   try{trackView(h)}catch(e){}
   if(h==='happyhour')location.replace('#specials');
   if(h.startsWith('track/')){const [,c,t]=h.split('/');trackKey={code:decodeURIComponent(c||''),token:t||''};route='track';render();window.scrollTo(0,0);return}
-  route=['home','shop','drop','specials','members','events','areas','checkout','done','app'].includes(h)?h:'home';
+  if(h==='members'){location.replace('#rewards');return}
+  route=['home','shop','drop','specials','rewards','events','areas','checkout','done','app'].includes(h)?h:'home';
   if(CATS.some(c=>c.id===h)){route='shop';shopFilter={type:'cat',val:h};q='';const hi=$('#hq');if(hi)hi.value=''}
   if(h==='new'){route='shop';shopFilter={type:'new',val:'new'};q='';const hi=$('#hq');if(hi)hi.value=''}
   if(h==='prerolls'){route='shop';shopFilter={type:'pre',val:'prerolls'};q='';const hi=$('#hq');if(hi)hi.value=''}
@@ -98,7 +101,7 @@ function render(){
   else{b.className='banner';b.textContent=(bogoOn()?'LAUNCH WEEK: Buy one, get one 50% off · ':'')+`Pay at the door: Cash · Cash App $420Cargo · Card tap · $${Number(D.settings.base_min)} minimum on every order · Valid 21+ ID checked at delivery · Hours ${D.settings.hours}`}
   stopDropTimers();stopTrack();
   drawCatbar();
-  ({home:vHome,shop:vShop,drop:vDrop,specials:vSpecials,members:vMembers,events:vEvents,areas:vAreas,checkout:vCheckout,done:vDone,app:vApp,track:vTrack}[route])($('#view'));
+  ({home:vHome,shop:vShop,drop:vDrop,specials:vSpecials,rewards:vRewards,events:vEvents,areas:vAreas,checkout:vCheckout,done:vDone,app:vApp,track:vTrack}[route])($('#view'));
   drawAppNudge();
   saveCart();
 }
@@ -161,7 +164,7 @@ function vHome(V){
   <section class="hero"><img src="img/logo.webp" alt="Cargo+420 Exclusive Delivery Service"><p>Metro Detroit cannabis delivery. Pick a category, build your order, pay at the door with cash, Cash App or card.</p>
    ${activeOrderStrip()}
    <button class="zipchip" id="zipchip">${myZip?`${ICONS.pin}<span>Delivering to <b>${esc(myZip.city)} ${esc(myZip.zip)}</b></span><u>Change</u>`:`${ICONS.pin}<span>Do we deliver to you?</span><u>Check your ZIP</u>`}</button>
-   ${dealsStrip()}${dropFeature()}${freeCounter()}
+   ${rwHomeCard()}${dealsStrip()}${dropFeature()}${freeCounter()}
 </section>
   <nav class="catgrid" aria-label="Shop by category">
    ${shopItems().some(isNew)?`<a class="catbtn" href="#new">${NICON}<span>New Arrivals</span><small>${shopItems().filter(isNew).length} just added</small></a>`:''}
@@ -173,7 +176,7 @@ function vHome(V){
   <div class="strip">
    <div><b>Pay your way</b><p>Cash, Cash App <span class="cashtag">$420Cargo</span> or tap your card with Square when your driver arrives.</p></div>
    <div><b>21+ with ID</b><p>Meet your driver at their vehicle with a valid government ID.</p></div>
-   <div><b>Members save up to ${Math.max(0,...D.tiers.map(t=>t.pct_off))}%</b><p>${D.tiers.map(t=>t.name).join(', ')}. <a href="#members">See membership</a>.</p></div>
+   <div><b>Cargo Rewards · free</b><p>Birthday 30% off, Sunday Boost, Triple Crown and more. <a href="#rewards">Join free</a>.</p></div>
   </div>
   <div class="steps">
    <div><b>1. Browse</b><span>Open the menu or tap a category.</span></div>
@@ -505,8 +508,8 @@ function openCart(){
 let co=store.get('c420co',{name:'',phone:'',address:'',city:'',notes:''});co.age=false;if(!co.city&&store.get('c420zip',null))co.city=store.get('c420zip',null).city;
 let quote=null,placing=false;
 async function refreshQuote(){
-  const {data,error}=await sb.rpc('quote_cart',{p_items:cart,p_city:co.city||null,p_phone:co.phone||null,p_ref:co.ref||null});
-  quote=error?null:data;drawSummary();
+  const {data,error}=await sb.rpc('quote_cart_r',{p_items:cart,p_city:co.city||null,p_phone:co.phone||null,p_ref:co.ref||null,p_reward:co.reward||null});
+  quote=error?null:data;if(quote&&quote.wallet){RW.w=quote.wallet;RW.phone=co.phone;store.set('c420rw',co.phone);if(co.reward&&!rwReady().some(r=>r.id===co.reward)){co.reward='';return refreshQuote()}}else if(quote)co.reward='';drawSummary();
 }
 function vCheckout(V){
   if(!cart.length){location.hash='#shop';return}
@@ -518,6 +521,7 @@ function vCheckout(V){
    <label>City<select id="co-city" required><option value="">Choose your city</option>${allCities().map(c=>`<option ${c===co.city?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
    <div id="co-gift"></div>
    <label>Delivery notes (optional)<textarea id="co-notes" rows="2" maxlength="300" placeholder="Gate code, parking, best way to reach you">${esc(co.notes)}</textarea></label>
+   <div id="co-rw"></div>
    <label>Referral code (optional)<input id="co-ref" autocomplete="off" maxlength="8" style="text-transform:uppercase;font-family:var(--f-mono);letter-spacing:.12em" placeholder="ABCDE" value="${esc(co.ref||store.get('c420ref','')||'')}"></label>
    <div class="paypick"><span class="eyebrow">How will you pay at the door?</span><div class="payopts">${PAYS.map(x=>`<button type="button" class="payopt${(co.pay||'cash')===x.id?' on':''}" data-pay="${x.id}"><b>${x.label}</b><small>${x.sub}</small></button>`).join('')}</div></div>
    <label>Email (optional)<input id="co-email" type="email" autocomplete="email" maxlength="120" placeholder="you@email.com" value="${esc(co.email||'')}"></label>
@@ -545,6 +549,7 @@ function drawSummary(){
    ${Number(Q.bogo)?`<div style="color:var(--green)"><span>Launch BOGO · 2nd item 50% off</span><span class="num">−${money(Q.bogo)}</span></div>`:''}
    ${Number(Q.member_disc)?`<div style="color:var(--green)"><span>${esc(Q.tier_name)} member −${Q.pct_off}%</span><span class="num">−${money(Q.member_disc)}</span></div>`:''}
    <div${Q.hh_free?' style="color:var(--green)"':''}><span>Delivery${Q.hh_free?' · Happy Hour':Q.zone_min!=null?` ($${Number(Q.zone_min)} city minimum)`:''}</span><span class="num">${Q.fee?money(Q.fee):(Q.zone_min!=null?'Free':'Pick a city')}</span></div>
+   ${Number(Q.reward_disc)?`<div style="color:var(--green)"><span>${esc(Q.reward_name||'Reward')}</span><span class="num">−${money(Q.reward_disc)}</span></div>`:''}
    ${Number(Q.ref_discount)?`<div style="color:var(--green)"><span>Referral discount</span><span class="num">−${money(Q.ref_discount)}</span></div>`:''}
    ${Number(Q.credit_used)?`<div style="color:var(--green)"><span>Your referral credit</span><span class="num">−${money(Q.credit_used)}</span></div>`:''}
    <div class="grand"><span>Due at the door</span><span class="num">${money(Q.total)}</span></div></div>
@@ -554,22 +559,24 @@ function drawSummary(){
    ${Number(Q.bogo)&&Q.tier?`<p class="note">BOGO saves you more than your ${esc(Q.tier_name)} discount on this order, so we applied it instead. Specials don't stack.</p>`:''}
    ${!Q.tier&&D.tiers.length?`<p class="note">Members save ${Math.min(...D.tiers.map(t=>t.pct_off))}–${Math.max(...D.tiers.map(t=>t.pct_off))}%. Enter the phone on your membership to apply it.</p>`:''}
    ${Q.ref_error?`<div class="warnbox">${esc(Q.ref_error)}</div>`:''}
+   ${Q.reward_error?`<div class="warnbox">${esc(Q.reward_error)}</div>`:''}
    ${Q.errors.length?`<div class="warnbox">${esc(Q.errors[0])}</div>`:''}`;
+  drawRwBox();
   const b=$('#co-submit');if(b)b.textContent=`Place order · ${money(Q.total)}`;
 }
-function readCo(){const gs=$('#co-giftsel');co={pay:co.pay||'cash',ref:($('#co-ref')?.value||'').trim().toUpperCase(),gift:gs?gs.value:'',name:$('#co-name').value.trim(),phone:$('#co-phone').value.trim(),address:$('#co-address').value.trim(),city:$('#co-city').value,notes:$('#co-notes').value.trim(),email:($('#co-email')?.value||'').trim(),sms:!!$('#co-sms')?.checked,age:$('#co-age').checked};store.set('c420co',{...co,age:undefined})}
+function readCo(){const gs=$('#co-giftsel');co={reward:co.reward||'',pay:co.pay||'cash',ref:($('#co-ref')?.value||'').trim().toUpperCase(),gift:gs?gs.value:'',name:$('#co-name').value.trim(),phone:$('#co-phone').value.trim(),address:$('#co-address').value.trim(),city:$('#co-city').value,notes:$('#co-notes').value.trim(),email:($('#co-email')?.value||'').trim(),sms:!!$('#co-sms')?.checked,age:$('#co-age').checked};store.set('c420co',{...co,age:undefined})}
 async function placeOrder(){
   if(placing)return;readCo();const e=$('#co-err');e.hidden=true;
   const miss=[];if(!co.name)miss.push('your name');if(co.phone.replace(/\D/g,'').length<10)miss.push('a 10-digit mobile number');if(!co.address)miss.push('your street address');if(!co.city)miss.push('your city');
   if(miss.length){e.hidden=false;e.textContent='Please add '+miss.join(', ')+'.';return}
   if(!co.age){e.hidden=false;e.textContent='Confirm you are 21+ and will show ID at delivery.';return}
   placing=true;const b=$('#co-submit');b.disabled=true;b.textContent='Placing order…';
-  const {data,error}=await sb.rpc('checkout',{p_ref:co.ref||null,p_items:cart,p_name:co.name,p_phone:co.phone,p_address:co.address,p_city:co.city,p_notes:['PAY: '+payLabel(co.pay),co.gift?'FREE: '+co.gift:'',co.notes].filter(Boolean).join(' · '),p_age_ok:co.age});
+  const {data,error}=await sb.rpc('checkout_r',{p_reward:co.reward||null,p_ref:co.ref||null,p_items:cart,p_name:co.name,p_phone:co.phone,p_address:co.address,p_city:co.city,p_notes:['PAY: '+payLabel(co.pay),co.gift?'FREE: '+co.gift:'',co.notes].filter(Boolean).join(' · '),p_age_ok:co.age});
   placing=false;
   if(error){e.hidden=false;e.textContent=errMsg(error);b.disabled=false;refreshQuote();return}
   if(co.sms||co.email)sb.rpc('set_marketing_prefs',{p_phone:co.phone,p_email:co.email||null,p_sms_optin:!!co.sms}).then(()=>{},()=>{});
   try{const L=store.get('c420orders',[]).filter(x=>x.code!==data.code);L.unshift({code:data.code,track:data.track,at:Date.now()});store.set('c420orders',L.slice(0,5))}catch(e){}
-  store.set('c420last',{...data,name:co.name,phone:co.phone,pay:co.pay||'cash'});try{localStorage.removeItem('c420ref')}catch(e){};co.ref='';store.set('c420co',{...co,age:undefined});cart=[];saveCart();
+  store.set('c420last',{...data,name:co.name,phone:co.phone,pay:co.pay||'cash'});try{localStorage.removeItem('c420ref')}catch(e){};co.ref='';co.reward='';store.set('c420co',{...co,age:undefined});RW.w=null;cart=[];saveCart();
   loadAll().catch(()=>{});location.hash='#done';
 }
 /* ---------- customer push alerts ---------- */
@@ -736,46 +743,68 @@ async function copIt(id){
   cart=cart.filter(x=>x.id!==id);cart.push({id,qty:1});saveCart();location.hash='#checkout';
 }
 
-/* ---------- membership ---------- */
-function vMembers(V){
-  V.innerHTML=`<div class="wrap page"><span class="eyebrow">Private membership</span><h1>Join the club</h1>
-  <p class="lede">Monthly membership, paid at the door with any delivery (cash, Cash App or card). Apply below. We review every application and confirm by phone, then your discount applies automatically at checkout.</p>
-  <div class="tiers">${D.tiers.map((t,i)=>`<div class="tier ${i===1?'hot':''}"><span class="eyebrow">${i===1?'Most popular':'Tier '+(i+1)}</span><h3>${esc(t.name)}</h3><div class="price">$${Number(t.price)}<small> / month</small></div><ul>${t.perks.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><button class="btn ${i===1?'':'ghost'}" data-tier="${t.id}">Apply for ${esc(t.name)}</button></div>`).join('')}</div>
-  <form class="form" id="memf" novalidate><h2 style="font-size:30px">Membership application</h2>
-   <div class="two"><label>Full name<input id="m-name" required autocomplete="name"></label><label>Mobile number<input id="m-phone" inputmode="tel" autocomplete="tel" required placeholder="(313) 555-0100"></label></div>
-   <label>Date of birth<input id="m-dob" type="date" required autocomplete="bday" max="${new Date(Date.now()-21*365.25*864e5).toISOString().slice(0,10)}"></label>
-   <label>Tier<select id="m-tier">${D.tiers.map(t=>`<option value="${t.id}">${esc(t.name)} · $${Number(t.price)}/mo</option>`).join('')}</select></label>
-   <label class="check"><input type="checkbox" id="m-age"> <span>I'm 21+ and understand dues are paid to my driver each month.</span></label>
-   <div id="m-err" class="warnbox" hidden></div>
-   <button class="btn" type="submit" style="justify-self:start">Submit application</button></form></div>`;
+/* ---------- Cargo Rewards (free) ---------- */
+const RW={w:null,phone:'',loading:false,
+  async load(ph){ph=ph||store.get('c420rw','')||co.phone||'';if(ph.replace(/\D/g,'').length<10){RW.w=null;return null}
+    const {data}=await sb.rpc('rewards_wallet',{p_phone:ph});RW.w=data||null;RW.phone=ph;if(data)store.set('c420rw',ph);return RW.w}};
+const rwReady=()=>(RW.w?.rewards||[]).filter(r=>r.status==='ready');
+const rwVal=r=>r.kind==='pct'?`${Number(r.pct)}% off`:r.kind==='bogo'?'Free item':'Free delivery';
+const rwExp=r=>r.expires?' · ends '+new Date(r.expires).toLocaleDateString('en-US',{timeZone:'America/Detroit',weekday:'short',month:'short',day:'numeric'}):'';
+const rwBlurb=r=>{const p=Number(r.pct),n=r.need,w=r.window??r.window_days;return({welcome:`${p}% off your first order as a rewards member`,birthday:`${p}% off one order during your birthday week`,sunday:`${p}% off one order every Sunday`,triple:`Place ${n} orders in ${w} days, get a free item (equal or lesser value)`,hot:`Place ${n} orders in ${w} days, get ${p}% off one order`,crown:`${n} orders in a month unlocks free delivery once a week, all next month`})[r.id]||r.blurb||''};
+const RW_ICON={welcome:'👋',birthday:'🎂',sunday:'☀️',triple:'👑',hot:'🔥',crown:'🚚'};
+function rwCard(r){const pr=r.need&&r.progress!=null?Math.round(r.progress/r.need*100):null;
+  return`<div class="rw-card ${r.status}"><div class="rw-top"><span class="rw-ic">${RW_ICON[r.id]||'★'}</span><div><b>${esc(r.name)}</b><small>${esc(rwBlurb(r))}</small></div><span class="rw-val">${rwVal(r)}</span></div>
+   ${pr!=null&&r.status!=='ready'?`<div class="rw-bar"><i style="width:${pr}%"></i></div><div class="rw-note">${r.progress} of ${r.need} · ${esc(r.note||'')}</div>`:`<div class="rw-note">${r.status==='ready'?'<b>Ready to use</b>'+rwExp(r):esc(r.note||'')}</div>`}
+   <div class="rw-cap">Up to $${Number(r.cap)} off · one reward per order</div></div>`}
+function rwHomeCard(){if(!RW.w)return'';const rd=rwReady(),nx=(RW.w.rewards||[]).filter(r=>r.status==='locked'&&r.need&&r.progress).sort((a,b)=>b.progress/b.need-a.progress/a.need)[0];
+  return`<a class="rw-home" href="#rewards"><span class="rw-ic">👑</span><span><b>${rd.length?`${rd.length} reward${rd.length>1?'s':''} ready, ${esc(RW.w.name)}`:`Cargo Rewards · ${esc(RW.w.name)}`}</b><small>${rd.length?rd.map(r=>esc(r.name)).join(' · ')+' · apply at checkout':nx?`${esc(nx.name)}: ${nx.progress} of ${nx.need}`:'Order to start earning'}</small></span><u>View →</u></a>`}
+function drawRwBox(){const el=$('#co-rw');if(!el)return;const ph=(co.phone||'').replace(/\D/g,'');
+  if(!RW.w||RW.phone.replace(/\D/g,'')!==ph){el.innerHTML=ph.length>=10?`<div class="rw-box join"><b>Join Cargo Rewards free and save 10% on this order</b><span>Plus birthday, Sunday and streak rewards. Takes one tap.</span><button type="button" class="btn sm" data-rwjoinco="1">Join free &amp; apply 10%</button></div>`:`<div class="rw-box"><span>Have Cargo Rewards? Enter your mobile number to see your rewards.</span></div>`;return}
+  const rd=rwReady();
+  el.innerHTML=`<div class="rw-box"><div class="row" style="justify-content:space-between"><b>Your rewards</b><a href="#rewards" class="note">See all</a></div>
+   ${rd.length?`<div class="rw-pick">${rd.map(r=>`<button type="button" class="rw-opt${co.reward===r.id?' on':''}" data-rwuse="${r.id}"><b>${RW_ICON[r.id]||'★'} ${esc(r.name)}</b><small>${rwVal(r)} · up to $${Number(r.cap)}${rwExp(r)}</small></button>`).join('')}${co.reward?`<button type="button" class="rw-opt" data-rwuse="">Don't use a reward</button>`:''}</div><span class="note">One reward per order. Rewards don't combine with BOGO or referral codes.</span>`
+   :`<span class="note">No rewards ready yet. ${(RW.w.rewards||[]).filter(r=>r.status==='locked'&&r.need).map(r=>`${esc(r.name)} ${r.progress||0}/${r.need}`).join(' · ')}</span>`}</div>`}
+function vRewards(V){
+  const ph=RW.phone||store.get('c420rw','')||co.phone||'';const w=RW.w;
+  const cfg=D.rcfg||[];
+  V.innerHTML=`<div class="wrap page rw-page"><span class="eyebrow">Free to join · 21+</span><h1>Cargo Rewards</h1>
+  <p class="lede">No monthly fees. Sign up free, order like you normally do, and unlock discounts and free deliveries. Rewards show up at checkout. Tap one to apply it.</p>
+  ${w?`<section class="rw-wallet"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>Hi ${esc(w.name)}, here's your wallet</h2><button class="linkbtn" data-rwout="1">Not you?</button></div>
+    ${!w.has_bday?`<form class="rw-bday" id="rwbday"><span>Add your birthday to unlock 30% off your birthday week:</span><input type="date" id="rw-bd" required><button class="btn sm">Save</button></form>`:''}
+    <div class="rw-grid">${(w.rewards||[]).filter(r=>r.status!=='used'||r.id!=='welcome').map(rwCard).join('')}</div>
+    ${rwReady().length?`<a class="btn" href="#shop" style="text-decoration:none;justify-self:start">Shop &amp; use a reward</a>`:''}</section>`
+  :`<section class="rw-join"><form class="form" id="rwf" novalidate><h2 style="font-size:28px">Join free</h2>
+    <div class="two"><label>Name<input id="rw-name" autocomplete="name" value="${esc(co.name||'')}"></label><label>Mobile number<input id="rw-phone" inputmode="tel" autocomplete="tel" placeholder="(313) 555-0100" value="${esc(ph)}"></label></div>
+    <label>Birthday<input type="date" id="rw-bd2"></label><p class="note" style="margin:0">For your birthday reward. 21+ only. Your rewards are tied to this phone number, so use the same one when you order.</p>
+    <div id="rw-err" class="warnbox" hidden></div><button class="btn" type="submit">Join Cargo Rewards</button>
+    <p class="note">Already a member? Enter your number above and tap <button type="button" class="linkbtn" data-rwlook="1">look up my rewards</button>.</p></form></section>`}
+  <section class="rw-how"><h2>How you earn</h2><div class="rw-grid">${cfg.map(r=>rwCard({...r,status:'info',note:'',progress:null})).join('')}</div>
+   <p class="note">One reward per order, applied at checkout. Each reward is capped at the amount shown and needs your area's order minimum. Rewards don't combine with BOGO specials or referral codes. Streaks count orders placed after you join. Cancelled orders don't count.</p></section></div>`;
 }
-async function applyMember(f){
-  const name=$('#m-name').value.trim(),ph=$('#m-phone').value,err=$('#m-err');err.hidden=true;
-  if(!name||ph.replace(/\D/g,'').length<10){err.hidden=false;err.textContent='Add your name and a 10-digit mobile number.';return}
-  const dob=$('#m-dob').value;
-  if(!dob){err.hidden=false;err.textContent='Add your date of birth.';return}
-  const b=new Date(dob+'T12:00'),n=new Date(),age=n.getFullYear()-b.getFullYear()-((n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate()))?1:0);
-  if(age<21){err.hidden=false;err.textContent='You must be 21 or older to become a member.';return}
-  if(!$('#m-age').checked){err.hidden=false;err.textContent='Confirm you are 21+ and agree to monthly dues.';return}
-  const {data,error}=await sb.rpc('apply_membership',{p_name:name,p_phone:ph,p_tier:$('#m-tier').value,p_birthdate:dob});
-  if(error){err.hidden=false;err.textContent=errMsg(error);return}
-  f.innerHTML=`<h2 style="font-size:30px">Application received</h2><p class="lede" style="margin:0">Thanks, ${esc(name.split(' ')[0])}. We'll call ${esc(data.phone)} to confirm. Your first month is collected with your next delivery.</p>`;
-}
+async function rwJoinCo(t){readCo();if(co.name.length<2){const e=$('#co-err');e.hidden=false;e.textContent='Add your name first, then tap Join.';return}
+    t.disabled=true;t.textContent='Joining…';try{await rwJoin(co.name,co.phone,null);co.reward=rwReady().some(r=>r.id==='welcome')?'welcome':'';toast('Welcome to Cargo Rewards','Your 10% welcome reward is applied. Add your birthday on the Rewards page for 30% off your birthday week.',true);refreshQuote()}catch(err){t.disabled=false;t.textContent='Join free & apply 10%';toast('Couldn\'t join',errMsg(err))}}
+async function rwLook(){const ph=$('#rw-phone').value.trim(),er=$('#rw-err');er.hidden=true;const w=await RW.load(ph);if(w)render();else{er.hidden=false;er.textContent='We couldn\'t find rewards for that number. Join free above.'}}
+async function rwSubmit(){const er=$('#rw-err');er.hidden=true;const name=$('#rw-name').value.trim(),ph=$('#rw-phone').value.trim(),bd=$('#rw-bd2').value;
+  if(name.length<2||ph.replace(/\D/g,'').length<10){er.hidden=false;er.textContent='Add your name and a 10-digit mobile number.';return}
+  if(bd){const d=new Date(bd+'T12:00'),a=new Date();a.setFullYear(a.getFullYear()-21);if(d>a){er.hidden=false;er.textContent='You must be 21 or older to join.';return}}
+  try{await rwJoin(name,ph,bd);co.name=co.name||name;co.phone=co.phone||ph;store.set('c420co',{...co,age:undefined});toast('You\'re in','Your 10% welcome reward is waiting at checkout.',true);render();window.scrollTo(0,0)}catch(e){er.hidden=false;er.textContent=errMsg(e)}}
+async function rwBday(){const bd=$('#rw-bd').value;if(!bd)return;try{await rwJoin(RW.w.name,RW.phone,bd);toast('Birthday saved','You\'ll get 30% off one order during your birthday week.',true);render()}catch(e){toast('Not saved',errMsg(e))}}
+async function rwJoin(name,phone,bd){const {data,error}=await sb.rpc('rewards_join',{p_name:name,p_phone:phone,p_birthdate:bd||null});if(error)throw error;RW.w=data;RW.phone=phone;store.set('c420rw',phone);return data}
 
 /* ---------- events ---------- */
 function vEvents(V){
   const mine=store.get('c420rsvp',{});
-  V.innerHTML=`<div class="wrap page"><span class="eyebrow">21+ · ID at the door</span><h1>Events</h1><p class="lede">Tastings, drops and pop-ups around Metro Detroit. Member events need an active membership. Exact addresses go to people who RSVP.</p>
+  V.innerHTML=`<div class="wrap page"><span class="eyebrow">21+ · ID at the door</span><h1>Events</h1><p class="lede">Tastings, drops and pop-ups around Metro Detroit. Rewards-member events are for Cargo Rewards members (<a href="#rewards">join free</a>). Exact addresses go to people who RSVP.</p>
   <div class="events">${D.events.map(e=>{const d=new Date(e.starts_on+'T12:00');return`<article class="event"><div class="date"><span>${d.toLocaleDateString('en-US',{month:'short'}).toUpperCase()}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase()}</span></div>
-   <div><div class="row">${e.members_only?'<span class="pill p-new">Members only</span>':'<span class="pill p-muted">Open to 21+</span>'}</div><h3 style="margin-top:6px">${esc(e.title)}</h3><p>${[e.time_label,e.place].filter(Boolean).map(esc).join(' · ')}</p>${e.description?`<p>${esc(e.description)}</p>`:''}</div>
-   <button class="btn ${mine[e.id]?'green':''}" data-rsvp="${e.id}">${mine[e.id]?'Going ✓':'RSVP'}</button></article>`}).join('')||'<p class="note">No events on the calendar right now. Members hear about new drops and events first.</p>'}</div></div>`;
+   <div><div class="row">${e.members_only?'<span class="pill p-new">Rewards members</span>':'<span class="pill p-muted">Open to 21+</span>'}</div><h3 style="margin-top:6px">${esc(e.title)}</h3><p>${[e.time_label,e.place].filter(Boolean).map(esc).join(' · ')}</p>${e.description?`<p>${esc(e.description)}</p>`:''}</div>
+   <button class="btn ${mine[e.id]?'green':''}" data-rsvp="${e.id}">${mine[e.id]?'Going ✓':'RSVP'}</button></article>`}).join('')||'<p class="note">No events on the calendar right now. Turn on alerts to hear about new drops and events first.</p>'}</div></div>`;
 }
 async function rsvp(id){
   const mine=store.get('c420rsvp',{});const going=!mine[id];
   const {error}=await sb.rpc('rsvp_event',{p_event:id,p_going:going});
   if(error){toast(errMsg(error),'',true);return}
   if(going)mine[id]=1;else delete mine[id];store.set('c420rsvp',mine);
-  const ev=D.events.find(x=>x.id===id);if(going)toast(`You're on the list for ${ev.title}`,ev.members_only?'Bring your member ID and 21+ ID.':'Bring a valid 21+ ID.',true);
+  const ev=D.events.find(x=>x.id===id);if(going)toast(`You're on the list for ${ev.title}`,ev.members_only?'Use the phone number on your Cargo Rewards account and bring a valid 21+ ID.':'Bring a valid 21+ ID.',true);
   vEvents($('#view'));
 }
 
@@ -796,7 +825,10 @@ document.addEventListener('click',e=>{
   if(t.dataset.add){addToCart(t.dataset.add,+$('#mq').textContent,selOpt);$('#layer').innerHTML='';return}
   if(t.dataset.cq!==undefined){const x=cart[+t.dataset.cq];if(!x)return;const p=prod(x.id);x.qty=Math.min(itemStock(p,x.opt),p.cat==='drop'?(p.drop_limit||1):1e9,x.qty+ +t.dataset.d);saveCart();openCart();return}
   if(t.dataset.go){$('#layer').innerHTML='';location.hash='#'+t.dataset.go;return}
-  if(t.dataset.tier){$('#m-tier').value=t.dataset.tier;$('#memf').scrollIntoView({behavior:'smooth'});$('#m-name').focus({preventScroll:true});return}
+  if(t.dataset.rwuse!==undefined){co.reward=t.dataset.rwuse;refreshQuote();return}
+  if(t.dataset.rwjoinco){rwJoinCo(t);return}
+  if(t.dataset.rwout){RW.w=null;RW.phone='';try{localStorage.removeItem('c420rw')}catch(e){}render();return}
+  if(t.dataset.rwlook){rwLook();return}
   if(t.dataset.rsvp){rsvp(t.dataset.rsvp);return}
   if(t.dataset.pay){co.pay=t.dataset.pay;store.set('c420co',{...co,age:undefined});document.querySelectorAll('.payopt').forEach(b=>b.classList.toggle('on',b.dataset.pay===co.pay));return}
   if(t.dataset.cop){copIt(t.dataset.cop);return}
@@ -815,7 +847,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='shopq'){clearTimeout(qT);qT=setTimeout(()=>{q=e.target.value;vShop($('#view'));const i=$('#shopq');i.focus();i.setSelectionRange(q.length,q.length)},250)}
   if(e.target.id==='shopq2'){clearTimeout(qT);qT=setTimeout(()=>{q=e.target.value;vShop($('#view'))},250)}
 });
-document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='hsearch'){hsGo($('#hq').value);return}if(e.target.id==='cof')placeOrder();if(e.target.id==='memf')applyMember(e.target);if(e.target.id==='zipf')checkZip($('#zip-in').value)});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='hsearch'){hsGo($('#hq').value);return}if(e.target.id==='cof')placeOrder();if(e.target.id==='rwf')rwSubmit();if(e.target.id==='rwbday')rwBday();if(e.target.id==='zipf')checkZip($('#zip-in').value)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#layer').innerHTML=''});
 
 /* ---------- header search + category bar ---------- */
