@@ -167,6 +167,7 @@ function vHome(V){
    ${rwHomeCard()}${dealsStrip()}${dropFeature()}${freeCounter()}
 </section>
   <nav class="catgrid" aria-label="Shop by category">
+   <a class="catbtn rwbtn" href="#rewards">${RW_SVG.gift}<span>My Rewards</span><small>${RW.w?(rwReady().length?`${rwReady().length} ready to use`:'See your progress'):'Join free · 10% off'}</small></a>
    ${shopItems().some(isNew)?`<a class="catbtn" href="#new">${NICON}<span>New Arrivals</span><small>${shopItems().filter(isNew).length} just added</small></a>`:''}
    ${HOME_CATS.filter(id=>shopItems().some(p=>p.cat===id)).map(id=>{const c=CATS.find(x=>x.id===id);return`<a class="catbtn" href="#${id}">${ICONS[id]}<span>${c.name}</span><small>${c.blurb}</small></a>`}).join('')}
    ${shopItems().some(isPreroll)?`<a class="catbtn" href="#prerolls">${PICON}<span>Pre-Rolls</span><small>${PREROLL.blurb}</small></a>`:''}
@@ -764,21 +765,44 @@ function drawRwBox(){const el=$('#co-rw');if(!el)return;const ph=(co.phone||'').
   el.innerHTML=`<div class="rw-box"><div class="row" style="justify-content:space-between"><b>Your rewards</b><a href="#rewards" class="note">See all</a></div>
    ${rd.length?`<div class="rw-pick">${rd.map(r=>`<button type="button" class="rw-opt${co.reward===r.id?' on':''}" data-rwuse="${r.id}"><b>${RW_ICON[r.id]||'★'} ${esc(r.name)}</b><small>${rwVal(r)} · up to $${Number(r.cap)}${rwExp(r)}</small></button>`).join('')}${co.reward?`<button type="button" class="rw-opt" data-rwuse="">Don't use a reward</button>`:''}</div><span class="note">One reward per order. Rewards don't combine with BOGO or referral codes.</span>`
    :`<span class="note">No rewards ready yet. ${(RW.w.rewards||[]).filter(r=>r.status==='locked'&&r.need).map(r=>`${esc(r.name)} ${r.progress||0}/${r.need}`).join(' · ')}</span>`}</div>`}
+const RW_SVG={
+ gift:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><rect x="7" y="17" width="34" height="9" rx="2"/><path d="M10 26v15h28V26M24 17v24"/><path d="M24 17c-3-6-12-8-12-2 0 3 6 2 12 2zM24 17c3-6 12-8 12-2 0 3-6 2-12 2z"/></svg>',
+ tag:'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M6 24 24 6h16v16L22 40z"/><circle cx="33" cy="15" r="3"/><path d="M19 28c1-3 4-4 6-3s2 4 0 5-5 2-4 5 5 2 6-1M23 23l-1-2M21 38l-1-2"/></svg>',
+ crown:'<svg viewBox="0 0 48 48" fill="currentColor"><path d="M6 16l9 8 9-13 9 13 9-8-4 21H10z"/><rect x="10" y="38" width="28" height="4" rx="1"/></svg>'};
+function rwShield(lvl,big){return`<svg class="rw-shield${big?' big':''}" viewBox="0 0 100 116" aria-hidden="true"><defs><linearGradient id="sg${lvl}${big?'b':''}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lvl>1?'#ffe066':'#7dff6e'}"/><stop offset="1" stop-color="${lvl>1?'#d99a00':'#1f9e1a'}"/></linearGradient></defs>
+ <path d="M50 4 92 18v34c0 28-19 48-42 60C27 100 8 80 8 52V18z" fill="url(#sg${lvl}${big?'b':''})" stroke="#0b0b0b" stroke-width="5"/><path d="M50 16 80 26v26c0 20-13 35-30 44-17-9-30-24-30-44V26z" fill="#0b0b0b" opacity=".85"/>
+ <rect x="30" y="0" width="40" height="18" rx="9" fill="#0b0b0b"/><text x="50" y="13" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="10" fill="${lvl>1?'#f7c31b':'#41d63a'}">LVL</text>
+ <text x="50" y="80" text-anchor="middle" font-family="Arial Black,Arial" font-weight="900" font-size="48" fill="${lvl>1?'#f7c31b':'#41d63a'}">${lvl}</text></svg>`}
+function rwHero(w){
+  const mon=new Date().toLocaleDateString('en-US',{month:'long',timeZone:'America/Detroit'});
+  const cr=(w?.rewards||[]).find(r=>r.id==='crown')||(D.rcfg||[]).find(r=>r.id==='crown')||{need:8};
+  const lvl=w&&cr&&(cr.status==='ready'||cr.status==='used')?2:1,need=cr.need||8,got=w?Math.min(cr.progress||0,need):0,pct=Math.round(got/need*100);
+  return`<section class="rw-hero"><div class="rw-hero-top">
+   <div class="rw-hero-l"><div class="rw-mark"><span class="rw-mark-k">${RW_SVG.crown}Cargo</span><b>REWARDS</b><span class="rw-mark-c">CLUB</span></div>
+    <div class="rw-mon">${esc(mon)}</div><div class="rw-lvl">${w?(lvl>1?'Level 2 · Crown Status':'Level 1 · Member'):'Free to join · 21+'}</div>
+    ${w?`<button type="button" class="rw-how-pill" data-rwscroll="rw-how">How it works ⓘ</button>`:`<button type="button" class="rw-how-pill solid" data-rwscroll="rwf">Join free · 10% off your first order</button>`}</div>
+   <div class="rw-hero-r">${rwShield(lvl,true)}</div></div>
+   <div class="rw-prog"><div class="rw-prog-h"><span>${esc(mon)} progress</span><b><span class="num">${got}</span> / ${need} orders</b></div>
+    <div class="rw-prog-bar">${rwShield(1)}<div class="rw-track"><i style="width:${pct}%"></i></div>${rwShield(2)}</div>
+    <div class="rw-prog-c">${lvl>1?'Crown Status unlocked · free delivery once a week':w?`${need-got} more order${need-got===1?'':'s'} this month unlocks Crown Status`:'Join to start earning · orders count once you join'}</div></div></section>`}
+function rwSecHead(icon,title,sub){return`<div class="rw-sh"><span class="rw-sh-ic">${RW_SVG[icon]}</span><div><h2>${title}</h2><span>${sub}</span></div></div>`}
 function vRewards(V){
   const ph=RW.phone||store.get('c420rw','')||co.phone||'';const w=RW.w;
-  const cfg=D.rcfg||[];
-  V.innerHTML=`<div class="wrap page rw-page"><span class="eyebrow">Free to join · 21+</span><h1>Cargo Rewards</h1>
-  <p class="lede">No monthly fees. Sign up free, order like you normally do, and unlock discounts and free deliveries. Rewards show up at checkout. Tap one to apply it.</p>
-  ${w?`<section class="rw-wallet"><div class="row" style="justify-content:space-between;align-items:baseline"><h2>Hi ${esc(w.name)}, here's your wallet</h2><button class="linkbtn" data-rwout="1">Not you?</button></div>
-    ${!w.has_bday?`<form class="rw-bday" id="rwbday"><span>Add your birthday to unlock 30% off your birthday week:</span><input type="date" id="rw-bd" required><button class="btn sm">Save</button></form>`:''}
-    <div class="rw-grid">${(w.rewards||[]).filter(r=>r.status!=='used'||r.id!=='welcome').map(rwCard).join('')}</div>
-    ${rwReady().length?`<a class="btn" href="#shop" style="text-decoration:none;justify-self:start">Shop &amp; use a reward</a>`:''}</section>`
+  const cfg=D.rcfg||[],rd=rwReady(),prog=(w?.rewards||[]).filter(r=>r.status!=='ready'&&!(r.id==='welcome'&&r.status==='used'));
+  V.innerHTML=`<div class="wrap page rw-page">${rwHero(w)}
+  ${w?`<section class="rw-sec">${rwSecHead('gift','Your Rewards','Available and ready to use')}
+     ${rd.length?`<div class="rw-grid">${rd.map(rwCard).join('')}</div><a class="btn" href="#shop" style="text-decoration:none;justify-self:start">Shop &amp; use a reward</a>`
+     :`<div class="rw-empty">${RW_SVG.gift}<b>No rewards ready yet</b><span>Keep ordering to unlock Triple Crown, Hot Streak and Crown Status. Sunday Boost unlocks every Sunday.</span></div>`}</section>
+   <section class="rw-sec">${rwSecHead('tag','Your Progress','Keep ordering to unlock more')}
+     ${!w.has_bday?`<form class="rw-bday" id="rwbday"><span>Add your birthday to unlock 30% off your birthday week:</span><input type="date" id="rw-bd" required><button class="btn sm">Save</button></form>`:''}
+     <div class="rw-grid">${prog.map(rwCard).join('')}</div></section>
+   <div class="rw-acct">Signed in as <b>${esc(w.name)}</b> · ${esc(RW.phone)} · remembered on this device. <button class="linkbtn" data-rwout="1">Sign out</button></div>`
   :`<section class="rw-join"><form class="form" id="rwf" novalidate><h2 style="font-size:28px">Join free</h2>
     <div class="two"><label>Name<input id="rw-name" autocomplete="name" value="${esc(co.name||'')}"></label><label>Mobile number<input id="rw-phone" inputmode="tel" autocomplete="tel" placeholder="(313) 555-0100" value="${esc(ph)}"></label></div>
-    <label>Birthday<input type="date" id="rw-bd2"></label><p class="note" style="margin:0">For your birthday reward. 21+ only. Your rewards are tied to this phone number, so use the same one when you order.</p>
+    <label>Birthday<input type="date" id="rw-bd2" required></label><p class="note" style="margin:0">21+ only. Your birthday unlocks 30% off your birthday week and can't be changed later. Rewards are tied to this phone number, so order with the same one.</p>
     <div id="rw-err" class="warnbox" hidden></div><button class="btn" type="submit">Join Cargo Rewards</button>
     <p class="note">Already a member? Enter your number above and tap <button type="button" class="linkbtn" data-rwlook="1">look up my rewards</button>.</p></form></section>`}
-  <section class="rw-how"><h2>How you earn</h2><div class="rw-grid">${cfg.map(r=>rwCard({...r,status:'info',note:'',progress:null})).join('')}</div>
+  <section class="rw-sec" id="rw-how">${rwSecHead('crown','How you earn','Six ways to save · up to $30 off each')}<div class="rw-grid">${cfg.map(r=>rwCard({...r,status:'info',note:'',progress:null})).join('')}</div>
    <p class="note">One reward per order, applied at checkout. Each reward is capped at the amount shown and needs your area's order minimum. Rewards don't combine with BOGO specials or referral codes. Streaks count orders placed after you join. Cancelled orders don't count.</p></section></div>`;
 }
 async function rwJoinCo(t){readCo();if(co.name.length<2){const e=$('#co-err');e.hidden=false;e.textContent='Add your name first, then tap Join.';return}
@@ -786,7 +810,8 @@ async function rwJoinCo(t){readCo();if(co.name.length<2){const e=$('#co-err');e.
 async function rwLook(){const ph=$('#rw-phone').value.trim(),er=$('#rw-err');er.hidden=true;const w=await RW.load(ph);if(w)render();else{er.hidden=false;er.textContent='We couldn\'t find rewards for that number. Join free above.'}}
 async function rwSubmit(){const er=$('#rw-err');er.hidden=true;const name=$('#rw-name').value.trim(),ph=$('#rw-phone').value.trim(),bd=$('#rw-bd2').value;
   if(name.length<2||ph.replace(/\D/g,'').length<10){er.hidden=false;er.textContent='Add your name and a 10-digit mobile number.';return}
-  if(bd){const d=new Date(bd+'T12:00'),a=new Date();a.setFullYear(a.getFullYear()-21);if(d>a){er.hidden=false;er.textContent='You must be 21 or older to join.';return}}
+  if(!bd){er.hidden=false;er.textContent='Add your birthday. You must be 21 or older to join.';return}
+  {const d=new Date(bd+'T12:00'),a=new Date();a.setFullYear(a.getFullYear()-21);if(d>a){er.hidden=false;er.textContent='Sorry, you must be 21 or older to join Cargo Rewards.';return}}
   try{await rwJoin(name,ph,bd);co.name=co.name||name;co.phone=co.phone||ph;store.set('c420co',{...co,age:undefined});toast('You\'re in','Your 10% welcome reward is waiting at checkout.',true);render();window.scrollTo(0,0)}catch(e){er.hidden=false;er.textContent=errMsg(e)}}
 async function rwBday(){const bd=$('#rw-bd').value;if(!bd)return;try{await rwJoin(RW.w.name,RW.phone,bd);toast('Birthday saved','You\'ll get 30% off one order during your birthday week.',true);render()}catch(e){toast('Not saved',errMsg(e))}}
 async function rwJoin(name,phone,bd){const {data,error}=await sb.rpc('rewards_join',{p_name:name,p_phone:phone,p_birthdate:bd||null});if(error)throw error;RW.w=data;RW.phone=phone;store.set('c420rw',phone);return data}
@@ -827,6 +852,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.go){$('#layer').innerHTML='';location.hash='#'+t.dataset.go;return}
   if(t.dataset.rwuse!==undefined){co.reward=t.dataset.rwuse;refreshQuote();return}
   if(t.dataset.rwjoinco){rwJoinCo(t);return}
+  if(t.dataset.rwscroll){document.getElementById(t.dataset.rwscroll)?.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(t.dataset.rwout){RW.w=null;RW.phone='';try{localStorage.removeItem('c420rw')}catch(e){}render();return}
   if(t.dataset.rwlook){rwLook();return}
   if(t.dataset.rsvp){rsvp(t.dataset.rsvp);return}
