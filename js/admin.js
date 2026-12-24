@@ -207,7 +207,8 @@ function oEditStart(o){
   oEdit={id:o.id,items:o.items.map(i=>({id:i.id,opt:i.opt||null,qty:i.qty,name:i.name,price:Number(i.price)})),name:o.cust_name,phone:o.cust_phone,address:o.address,city:o.city,
     pay:m?m[1].trim():'Cash',note:(o.notes||'').replace(/PAY: [^·]+(· )?/,'').trim(),fee:Number(o.fee)||0,off:Math.max(0,Number(o.subtotal)+Number(o.fee)-Number(o.total)),addId:'',addOpt:''};
 }
-function oLinePrice(l){if(l.keep)return l.price;const P=A.products.find(x=>x.id===l.id);const c=optsOf(P);const ch=c&&c.find(x=>x.label===l.opt);return Number(ch?ch.price:P?P.price:l.price)}
+function aSale(P,v){const S=A.promo||{};v=Number(v);if(!P||P.cat==='drop'||!S.sale_enabled||(S.sale_ends&&Date.now()>=new Date(S.sale_ends).getTime()))return v;const r=[...(S.sale_rules||[])].sort((a,b)=>b.min-a.min).find(r=>v>=Number(r.min));return r?Math.max(0,v-Number(r.off)):v}
+function oLinePrice(l){if(l.keep)return l.price;const P=A.products.find(x=>x.id===l.id);const c=optsOf(P);const ch=c&&c.find(x=>x.label===l.opt);return aSale(P,ch?ch.price:P?P.price:l.price)}
 function oEditPanel(o){
   const E=oEdit,orig=o.items;
   E.items.forEach(l=>{l.keep=orig.some(i=>i.id===l.id&&(i.opt||'')===(l.opt||''));if(l.keep)l.price=Number(orig.find(i=>i.id===l.id&&(i.opt||'')===(l.opt||'')).price)});
@@ -511,6 +512,11 @@ function aDeals(B){
     ${dlEdit==='new'?dealForm({title:'',subtitle:'',badge:'',cta:'Shop →',link:'#shop',style:'yellow',active:true}):''}
     ${DL.length?DL.map(card).join(''):'<p class="note">No deals yet. Add one and it appears on the homepage right away.</p>'}</section>
    <section class="chart" style="display:grid;gap:10px"><div class="eyebrow">Price specials</div>
+    <div class="dl-bogo"><div><b>${esc(P.sale_name||'Year-End Sale')} · sitewide markdown</b><span class="note">${(P.sale_rules||[]).slice().sort((a,b)=>b.min-a.min).map(r=>`$${r.off} off items $${r.min}+`).join(' · ')}. Shows the regular price crossed out with the sale price on every item (drops excluded). Turn off to go back to regular prices instantly. Your product prices are never changed.</span></div>
+     <label class="toggle"><input type="checkbox" id="sl-on" ${P.sale_enabled?'checked':''}> ${P.sale_enabled?'On':'Off'}</label></div>
+    <div class="pform"><div class="three"><label>Sale ends<input id="sl-end" type="datetime-local" value="${toLocal(P.sale_ends)}"></label></div></div>
+    <div class="row"><button class="btn sm" data-slsave="1">Save sale</button><span class="note">Ends automatically at the time above.</span></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
     <div class="dl-bogo"><div><b>Buy one, get one 50% off</b><span class="note">Lower-priced item 50% off, one pair per order. Drops and ${esc((P.bogo_exclude||[]).join(', ')||'no items')} excluded. Doesn't stack with Cargo Rewards or referral codes.</span></div>
      <label class="toggle"><input type="checkbox" id="bg-on" ${P.bogo_enabled?'checked':''}> ${P.bogo_enabled?'On':'Off'}</label></div>
     <div class="pform"><div class="three"><label>Starts<input id="bg-start" type="datetime-local" value="${toLocal(P.bogo_starts)}"></label><label>Ends<input id="bg-end" type="datetime-local" value="${toLocal(P.bogo_ends)}"></label><label>Half-off item gets (% off)<input id="bg-pct" type="number" min="5" max="100" value="${Number(P.bogo_pct||50)}"></label></div></div>
@@ -546,6 +552,9 @@ document.addEventListener('click',async e=>{
     dlDel=null;const r=await sb.from('deals').delete().eq('id',id);if(r.error)return toast('Not deleted',errMsg(r.error));await loadDeals();toast('Deal deleted','',true);aDeals(B);return}
   if(t.dataset.dlmove){const i=DL.findIndex(x=>x.id===t.dataset.id),j=i+Number(t.dataset.dlmove);if(j<0||j>=DL.length)return;const a=DL[i],b=DL[j];
     const ups=DL.map((d,k)=>({id:d.id,sort:k===i?j:k===j?i:k}));await Promise.all(ups.map(u=>sb.from('deals').update({sort:u.sort}).eq('id',u.id)));await loadDeals();aDeals(B);return}
+  if(t.dataset.slsave){const on=$('#sl-on').checked,en=$('#sl-end').value;
+    const {data,error}=await sb.from('promo_settings').update({sale_enabled:on,sale_ends:en?new Date(en).toISOString():null}).eq('id',1).select().single();
+    if(error)return toast('Not saved',errMsg(error));A.promo=data;toast(on?'Sale is on':'Sale is off · regular prices are back','',true);aDeals(B);return}
   if(t.dataset.bgsave){const on=$('#bg-on').checked,st=$('#bg-start').value,en=$('#bg-end').value,pct=Math.max(5,Math.min(100,parseInt($('#bg-pct').value)||50));
     if(on&&(!st||!en))return toast('Add a start and end date to turn it on','',false);
     const {data,error}=await sb.from('promo_settings').update({bogo_enabled:on,bogo_starts:st?new Date(st).toISOString():null,bogo_ends:en?new Date(en).toISOString():null,bogo_pct:pct}).eq('id',1).select().single();

@@ -1049,3 +1049,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .catbtn.rwbtn{background:var(--green);color:#041a02;box-shadow:0 0 0 2px var(--green),6px 6px 0 0 #000,6px 6px 0 2px var(--green)}
 .catbtn.rwbtn:active{box-shadow:0 0 0 2px var(--green),2px 2px 0 0 #000,2px 2px 0 2px var(--green)}
 @media (max-width:600px){.rw-hero-top{padding:18px 16px 20px}.rw-shield.big{width:104px;height:121px}.rw-mon{font-size:28px}.rw-lvl{font-size:16px}.rw-mark b{font-size:28px}.rw-prog{padding:14px 16px}.rw-prog-h{font-size:15px}.rw-prog-c{font-size:10.5px;letter-spacing:.1em}.rw-sh h2{font-size:22px}}
+
+/* Year-end sale markdowns */
+s.reg{color:var(--muted);font-weight:500;text-decoration-thickness:2px;text-decoration-color:var(--bad,#e5484d);margin-right:2px}
+.sale{color:var(--green);font-weight:800}
+.opt small s.reg{font-size:11px}

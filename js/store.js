@@ -7,9 +7,15 @@ const payLabel=id=>id==='cashapp'?'Cash App ($420Cargo)':id==='card'?'Card tap (
 const shopItems=()=>D.products.filter(p=>p.cat!=='drop');
 const choices=p=>p&&p.options&&Array.isArray(p.options.choices)?p.options.choices:null;
 const choiceOf=(p,opt)=>(choices(p)||[]).find(c=>c.label===opt)||null;
-const itemPrice=(p,opt)=>{const c=choiceOf(p,opt);return c?Number(c.price):Number(p.price)};
+const saleOn=()=>{const P=D.promo||{};return !!P.sale_enabled&&(!P.sale_ends||Date.now()<new Date(P.sale_ends).getTime())};
+const salePx=(p,v)=>{v=Number(v);if(!p||p.cat==='drop'||!saleOn())return v;const r=[...(D.promo.sale_rules||[])].sort((a,b)=>b.min-a.min).find(r=>v>=Number(r.min));return r?Math.max(0,v-Number(r.off)):v};
+const regPrice=(p,opt)=>{const c=choiceOf(p,opt);return c?Number(c.price):Number(p.price)};
+const itemPrice=(p,opt)=>salePx(p,regPrice(p,opt));
+const pxHTML=(p,v)=>{const s=salePx(p,v);return s<Number(v)?`<s class="reg">${money(v)}</s> <span class="sale">${money(s)}</span>`:money(v)};
+const optLbl=l=>saleOn()?String(l||'').replace(/^\$\d+(\.\d+)?\s*/,''):String(l||'');
+const saleEndTxt=()=>D.promo?.sale_ends?new Date(new Date(D.promo.sale_ends).getTime()-1).toLocaleDateString('en-US',{timeZone:'America/Detroit',month:'short',day:'numeric'}):'';
 const itemStock=(p,opt)=>{const c=choiceOf(p,opt);return c?Number(c.stock):Number(p.stock)};
-const fromPrice=p=>{const ch=choices(p);if(!ch)return money(p.price);const ps=ch.map(c=>Number(c.price)),lo=Math.min(...ps);return (Math.max(...ps)>lo?'From ':'')+money(lo)};
+const fromPrice=p=>{const ch=choices(p);if(!ch)return pxHTML(p,p.price);const ps=ch.map(c=>Number(c.price)),lo=Math.min(...ps);return (Math.max(...ps)>lo?'From ':'')+pxHTML(p,lo)};
 const allCities=()=>D.zones.flatMap(z=>z.cities).sort((a,b)=>a.localeCompare(b));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cart=store.get('c420cart',[]);
@@ -98,7 +104,7 @@ function render(){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===route));
   const b=$('#banner');
   if(!D.settings.open){b.className='banner closed';b.textContent='We are closed right now and not taking orders. Hours: '+D.settings.hours}
-  else{b.className='banner';b.textContent=(bogoOn()?'LAUNCH WEEK: Buy one, get one 50% off · ':'')+`Pay at the door: Cash · Cash App $420Cargo · Card tap · $${Number(D.settings.base_min)} minimum on every order · Valid 21+ ID checked at delivery · Hours ${D.settings.hours}`}
+  else{b.className='banner';b.textContent=(saleOn()?`${(D.promo.sale_name||'Year-End Sale').toUpperCase()}: $3 off items $30+ · $2 off items $25+ · through ${saleEndTxt()} · `:'')+(bogoOn()?'LAUNCH WEEK: Buy one, get one 50% off · ':'')+`Pay at the door: Cash · Cash App $420Cargo · Card tap · $${Number(D.settings.base_min)} minimum on every order · Valid 21+ ID checked at delivery · Hours ${D.settings.hours}`}
   stopDropTimers();stopTrack();
   drawCatbar();
   ({home:vHome,shop:vShop,drop:vDrop,specials:vSpecials,rewards:vRewards,events:vEvents,areas:vAreas,checkout:vCheckout,done:vDone,app:vApp,track:vTrack}[route])($('#view'));
@@ -124,7 +130,7 @@ function happyHourStatus(){const {day,h,m}=detroitNow();const days=['Mon','Tue',
 const dealProd=n=>D.products.find(p=>p.name.toLowerCase()===n.toLowerCase());
 function freeGiftFor(sub){if(sub>=100)return{label:'$100+ order',choices:['Free shake','5 free pre-rolls']};if(sub>=65)return{label:'$65+ order',choices:['3 free pre-rolls']};if(sub>=50)return{label:'$50+ order',choices:['2 free pre-rolls']};return null}
 function vSpecials(V){
-  const hh=happyHourStatus(),sfv=dealProd('Candy Drip'),bolo=dealProd('Slurricane');
+  const hh=happyHourStatus(),sfv=dealProd('Rainbow Splash'),bolo=dealProd('Cherry Diesel');
   V.innerHTML=`<div class="sp">
   <section class="sp-hh${hh.on?' on':''}"><div class="wrap">
    <div class="sp-hhcard">
@@ -142,8 +148,8 @@ function vSpecials(V){
   <section class="wrap sp-deals">
    <div class="sp-head"><span class="eyebrow">Every day</span><h2>Daily deals</h2></div>
    <div class="sp-feature">
-    ${[sfv,bolo].filter(Boolean).map(p=>`<button class="sp-prod" data-p="${p.id}"><div class="sp-img">${art(p)}</div><div class="sp-pinfo"><b>${esc(p.name)}</b><span>3.5g <em>$15</em> · 28g <em>$70</em></span><u>Choose size →</u></div></button>`).join('')}
-    <div class="sp-price"><span>Candy Drip &amp; Slurricane</span><b>$15</b><small>for 3.5g</small><b>$70</b><small>for 28g</small></div>
+    ${[sfv,bolo].filter(Boolean).map(p=>`<button class="sp-prod" data-p="${p.id}"><div class="sp-img">${art(p)}</div><div class="sp-pinfo"><b>${esc(p.name)}</b><span>3.5g <em>${pxHTML(p,15)}</em> · 28g <em>${pxHTML(p,70)}</em></span><u>Choose size →</u></div></button>`).join('')}
+    <div class="sp-price"><span>Rainbow Splash &amp; Cherry Diesel</span><b>$15</b><small>for 3.5g</small><b>${money0(salePx(sfv||bolo,70))}</b><small>for 28g${saleOn()?' · sale':''}</small></div>
    </div>
    <div class="sp-head" style="margin-top:36px"><span class="eyebrow">Free with your order</span><h2>The more you order,<br>the more you get</h2></div>
    <ol class="sp-ladder">
@@ -487,8 +493,8 @@ function drawProduct(p){
     <h2>${esc(p.name)}</h2>
     <div class="chips">${[p.strain,p.thc,p.size,...(p.tags||[])].filter(Boolean).slice(0,4).map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>
     ${strainBar(p)}
-    ${ch?`<div class="optgrp"><div class="eyebrow">${esc(p.options.name||'Options')}</div><div class="opts">${ch.map(c=>`<button type="button" class="opt${c.label===selOpt?' on':''}" data-opt="${esc(c.label)}" ${c.stock>0?'':'disabled'}><span>${esc(c.label)}</span><small>${c.stock>0?money(c.price):'Sold out'}</small></button>`).join('')}</div></div>`:''}
-    <div class="num" style="font-size:26px;font-weight:600">${money(price)}</div>
+    ${ch?`<div class="optgrp"><div class="eyebrow">${esc(p.options.name||'Options')}</div><div class="opts">${ch.map(c=>`<button type="button" class="opt${c.label===selOpt?' on':''}" data-opt="${esc(c.label)}" ${c.stock>0?'':'disabled'}><span>${esc(optLbl(c.label))}</span><small>${c.stock>0?pxHTML(p,c.price):'Sold out'}</small></button>`).join('')}</div></div>`:''}
+    <div class="num" style="font-size:26px;font-weight:600">${pxHTML(p,ch&&selOpt?regPrice(p,selOpt):p.price)}</div>${saleOn()&&salePx(p,ch&&selOpt?regPrice(p,selOpt):p.price)<(ch&&selOpt?regPrice(p,selOpt):Number(p.price))?`<div class="note" style="color:var(--green)">${esc(D.promo.sale_name||'Year-End Sale')} price · through ${saleEndTxt()}</div>`:''}
     ${D.tiers.length?`<div class="note">Members pay ${money(price*(1-minOff/100))}–${money(price*(1-maxOff/100))}</div>`:''}
     ${p.stock<=0||(ch&&!selOpt)?'<div class="warnbox">Out of stock. Check back soon.</div>':`<div class="row"><div class="qty"><button data-mq="-1" aria-label="Less">−</button><span class="num" id="mq">1</span><button data-mq="1" aria-label="More">+</button></div><button class="btn" data-add="${p.id}">Add to cart</button></div>${stock<=3?`<div class="note">Only ${stock} left</div>`:''}`}
     ${p.description?`<p class="pdesc">${esc(p.description)}</p>`:''}`;
@@ -499,7 +505,7 @@ const cartSub=()=>cart.reduce((s,x)=>{const p=prod(x.id);return s+(p?itemPrice(p
 function openCart(){
   saveCart();const sub=cartSub(),base=effBase(),low=sub<base;
   $('#layer').innerHTML=`<div class="scrim" data-close></div><aside class="drawer" role="dialog" aria-label="Cart"><header><h2 style="font-size:30px">Your cart</h2><button class="x" data-close aria-label="Close">×</button></header>
-   <div class="body">${cart.length?cart.map((x,i)=>{const p=prod(x.id);return`<div class="line"><div class="th">${art(p)}</div><div><div style="font-size:14px">${esc(p.name)}</div>${x.opt?`<div class="note">${esc(x.opt)}</div>`:''}<div class="note num">${money(itemPrice(p,x.opt))}</div></div><div class="qty"><button data-cq="${i}" data-d="-1" aria-label="Less">−</button><span class="num">${x.qty}</span><button data-cq="${i}" data-d="1" aria-label="More">+</button></div></div>`}).join(''):'<p class="note">Your cart is empty. Tap a category on the home page to start.</p>'}</div>
+   <div class="body">${cart.length?cart.map((x,i)=>{const p=prod(x.id);return`<div class="line"><div class="th">${art(p)}</div><div><div style="font-size:14px">${esc(p.name)}</div>${x.opt?`<div class="note">${esc(optLbl(x.opt))}</div>`:''}<div class="note num">${pxHTML(p,regPrice(p,x.opt))}</div></div><div class="qty"><button data-cq="${i}" data-d="-1" aria-label="Less">−</button><span class="num">${x.qty}</span><button data-cq="${i}" data-d="1" aria-label="More">+</button></div></div>`}).join(''):'<p class="note">Your cart is empty. Tap a category on the home page to start.</p>'}</div>
    ${cart.length?`<div class="totals"><div><span>Subtotal</span><span class="num">${money(sub)}</span></div>${low?`<div class="warnbox">Add ${money(base-sub)} more. We don't deliver orders under $${base}.</div>`:''}${!D.settings.open?'<div class="warnbox">We are closed right now.</div>':''}<button class="btn" data-go="checkout" ${low||!D.settings.open?'disabled':''}>Check out · pay at the door</button></div>`:''}
   </aside>`;
 }
@@ -545,7 +551,7 @@ function drawSummary(){
   if(!quote){el.innerHTML='<p class="note">Couldn\'t load prices. Check your connection.</p>';return}
   const Q=quote;drawGift(Number(Q.subtotal)-Number(Q.discount));
   el.innerHTML=`<h2 style="font-size:26px">Order summary</h2>
-   ${Q.lines.map(x=>`<div class="row" style="justify-content:space-between;font-size:14px"><span>${x.qty} × ${esc(x.name)}</span><span class="num">${money(x.price*x.qty)}</span></div>`).join('')}
+   ${Q.lines.map(x=>`<div class="row" style="justify-content:space-between;font-size:14px"><span>${x.qty} × ${esc(saleOn()?x.name.replace(/ — \$\d+(\.\d+)?\s*/,' — '):x.name)}</span><span class="num">${money(x.price*x.qty)}</span></div>`).join('')}
    <div class="totals"><div><span>Subtotal</span><span class="num">${money(Q.subtotal)}</span></div>
    ${Number(Q.bogo)?`<div style="color:var(--green)"><span>Launch BOGO · 2nd item 50% off</span><span class="num">−${money(Q.bogo)}</span></div>`:''}
    ${Number(Q.member_disc)?`<div style="color:var(--green)"><span>${esc(Q.tier_name)} member −${Q.pct_off}%</span><span class="num">−${money(Q.member_disc)}</span></div>`:''}
@@ -672,7 +678,7 @@ function dropState(p,now=Date.now()){
   if(p.early_tier&&p.early_minutes>0&&now>=dropT(p)-p.early_minutes*60e3)return'early';
   return'soon';
 }
-function curDrop(){const d=drops(),n=Date.now();return d.find(p=>p.stock>0&&n<dropT(p)+864e5)||d.filter(p=>dropT(p)<=n).pop()||d[d.length-1]||null}
+function curDrop(){const d=drops(),n=Date.now();return d.find(p=>p.stock>0&&n<dropT(p)+3*864e5)||d.filter(p=>dropT(p)<=n).pop()||d[d.length-1]||null}
 const dropNo=p=>'#'+String(p.drop_no||0).padStart(3,'0');
 const tierName=id=>(D.tiers.find(t=>t.id===id)||{name:'Member'}).name;
 function cd(ms){ms=Math.max(0,ms);const s=Math.floor(ms/1e3),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60,z=n=>String(n).padStart(2,'0');return{d,h:z(h),m:z(m),s:z(x)}}
