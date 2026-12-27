@@ -207,7 +207,7 @@ function oEditStart(o){
   oEdit={id:o.id,items:o.items.map(i=>({id:i.id,opt:i.opt||null,qty:i.qty,name:i.name,price:Number(i.price)})),name:o.cust_name,phone:o.cust_phone,address:o.address,city:o.city,
     pay:m?m[1].trim():'Cash',note:(o.notes||'').replace(/PAY: [^·]+(· )?/,'').trim(),fee:Number(o.fee)||0,off:Math.max(0,Number(o.subtotal)+Number(o.fee)-Number(o.total)),addId:'',addOpt:''};
 }
-function aSale(P,v){const S=A.promo||{};v=Number(v);if(!P||P.cat==='drop'||!S.sale_enabled||(S.sale_ends&&Date.now()>=new Date(S.sale_ends).getTime()))return v;const r=[...(S.sale_rules||[])].sort((a,b)=>b.min-a.min).find(r=>v>=Number(r.min));return r?Math.max(0,v-Number(r.off)):v}
+function aSale(P,v){const S=A.promo||{};v=Number(v);if(!P||P.cat==='drop'||!S.sale_enabled||(S.sale_ends&&Date.now()>=new Date(S.sale_ends).getTime()))return v;const r=[...(S.sale_rules||[])].sort((a,b)=>b.min-a.min).find(r=>v>=Number(r.min));return r?Math.max(0,Math.round((v-Number(r.off||0)-v*Number(r.pct||0)/100)*100)/100):v}
 function oLinePrice(l){if(l.keep)return l.price;const P=A.products.find(x=>x.id===l.id);const c=optsOf(P);const ch=c&&c.find(x=>x.label===l.opt);return aSale(P,ch?ch.price:P?P.price:l.price)}
 function oEditPanel(o){
   const E=oEdit,orig=o.items;
@@ -512,7 +512,7 @@ function aDeals(B){
     ${dlEdit==='new'?dealForm({title:'',subtitle:'',badge:'',cta:'Shop →',link:'#shop',style:'yellow',active:true}):''}
     ${DL.length?DL.map(card).join(''):'<p class="note">No deals yet. Add one and it appears on the homepage right away.</p>'}</section>
    <section class="chart" style="display:grid;gap:10px"><div class="eyebrow">Price specials</div>
-    <div class="dl-bogo"><div><b>${esc(P.sale_name||'Year-End Sale')} · sitewide markdown</b><span class="note">${(P.sale_rules||[]).slice().sort((a,b)=>b.min-a.min).map(r=>`$${r.off} off items $${r.min}+`).join(' · ')}. Shows the regular price crossed out with the sale price on every item (drops excluded). Turn off to go back to regular prices instantly. Your product prices are never changed.</span></div>
+    <div class="dl-bogo"><div><b>${esc(P.sale_name||'Year-End Sale')} · sitewide markdown</b><span class="note">${(P.sale_rules||[]).slice().sort((a,b)=>b.min-a.min).map(r=>`${r.pct?r.pct+'%':'$'+r.off} off items $${r.min}+`).join(' · ')}. Shows the regular price crossed out with the sale price on every item (drops excluded). Turn off to go back to regular prices instantly. Your product prices are never changed.</span></div>
      <label class="toggle"><input type="checkbox" id="sl-on" ${P.sale_enabled?'checked':''}> ${P.sale_enabled?'On':'Off'}</label></div>
     <div class="pform"><div class="three"><label>Sale ends<input id="sl-end" type="datetime-local" value="${toLocal(P.sale_ends)}"></label></div></div>
     <div class="row"><button class="btn sm" data-slsave="1">Save sale</button><span class="note">Ends automatically at the time above.</span></div>

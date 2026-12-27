@@ -8,11 +8,12 @@ const shopItems=()=>D.products.filter(p=>p.cat!=='drop');
 const choices=p=>p&&p.options&&Array.isArray(p.options.choices)?p.options.choices:null;
 const choiceOf=(p,opt)=>(choices(p)||[]).find(c=>c.label===opt)||null;
 const saleOn=()=>{const P=D.promo||{};return !!P.sale_enabled&&(!P.sale_ends||Date.now()<new Date(P.sale_ends).getTime())};
-const salePx=(p,v)=>{v=Number(v);if(!p||p.cat==='drop'||!saleOn())return v;const r=[...(D.promo.sale_rules||[])].sort((a,b)=>b.min-a.min).find(r=>v>=Number(r.min));return r?Math.max(0,v-Number(r.off)):v};
+const salePx=(p,v)=>{v=Number(v);if(!p||p.cat==='drop'||!saleOn())return v;const r=[...(D.promo.sale_rules||[])].sort((a,b)=>b.min-a.min).find(r=>v>=Number(r.min));return r?Math.max(0,Math.round((v-Number(r.off||0)-v*Number(r.pct||0)/100)*100)/100):v};
 const regPrice=(p,opt)=>{const c=choiceOf(p,opt);return c?Number(c.price):Number(p.price)};
 const itemPrice=(p,opt)=>salePx(p,regPrice(p,opt));
 const pxHTML=(p,v)=>{const s=salePx(p,v);return s<Number(v)?`<s class="reg">${money(v)}</s> <span class="sale">${money(s)}</span>`:money(v)};
 const optLbl=l=>saleOn()?String(l||'').replace(/^\$\d+(\.\d+)?\s*/,''):String(l||'');
+const saleRulesTxt=()=>[...(D.promo?.sale_rules||[])].sort((a,b)=>b.min-a.min).map(x=>`${x.pct?Number(x.pct)+'%':'$'+Number(x.off)} off ${Number(x.min)>0?'items $'+Number(x.min)+'+':'everything under $5'}`).join(' · ');
 const saleEndTxt=()=>D.promo?.sale_ends?new Date(new Date(D.promo.sale_ends).getTime()-1).toLocaleDateString('en-US',{timeZone:'America/Detroit',month:'short',day:'numeric'}):'';
 const itemStock=(p,opt)=>{const c=choiceOf(p,opt);return c?Number(c.stock):Number(p.stock)};
 const fromPrice=p=>{const ch=choices(p);if(!ch)return pxHTML(p,p.price);const ps=ch.map(c=>Number(c.price)),lo=Math.min(...ps);return (Math.max(...ps)>lo?'From ':'')+pxHTML(p,lo)};
@@ -104,7 +105,7 @@ function render(){
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===route));
   const b=$('#banner');
   if(!D.settings.open){b.className='banner closed';b.textContent='We are closed right now and not taking orders. Hours: '+D.settings.hours}
-  else{b.className='banner';b.textContent=(saleOn()?`${(D.promo.sale_name||'Year-End Sale').toUpperCase()}: $3 off items $30+ · $2 off items $25+ · through ${saleEndTxt()} · `:'')+(bogoOn()?'LAUNCH WEEK: Buy one, get one 50% off · ':'')+`Pay at the door: Cash · Cash App $420Cargo · Card tap · $${Number(D.settings.base_min)} minimum on every order · Valid 21+ ID checked at delivery · Hours ${D.settings.hours}`}
+  else{b.className='banner';b.textContent=(saleOn()?`${(D.promo.sale_name||'Year-End Sale').toUpperCase()}: ${saleRulesTxt()} · through ${saleEndTxt()} · `:'')+(bogoOn()?'LAUNCH WEEK: Buy one, get one 50% off · ':'')+`Pay at the door: Cash · Cash App $420Cargo · Card tap · $${Number(D.settings.base_min)} minimum on every order · Valid 21+ ID checked at delivery · Hours ${D.settings.hours}`}
   stopDropTimers();stopTrack();
   drawCatbar();
   ({home:vHome,shop:vShop,drop:vDrop,specials:vSpecials,rewards:vRewards,events:vEvents,areas:vAreas,checkout:vCheckout,done:vDone,app:vApp,track:vTrack}[route])($('#view'));
